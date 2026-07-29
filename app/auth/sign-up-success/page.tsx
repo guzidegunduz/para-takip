@@ -1,3 +1,6 @@
+import Link from "next/link";
+
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -10,22 +13,31 @@ export default function Page() {
   return (
     <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
       <div className="w-full max-w-sm">
-        <div className="flex flex-col gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-2xl">
-                Thank you for signing up!
-              </CardTitle>
-              <CardDescription>Check your email to confirm</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                You&apos;ve successfully signed up. Please check your email to
-                confirm your account before signing in.
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-2xl">
+              Kaydın oluşturuldu
+            </CardTitle>
+
+            <CardDescription>
+              E-posta adresini doğrulaman gerekiyor.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="space-y-5">
+            <p className="text-sm text-muted-foreground">
+              Sana gönderdiğimiz doğrulama bağlantısına tıkladıktan
+              sonra hesabına giriş yapabilirsin. E-posta görünmüyorsa
+              gereksiz veya spam klasörünü de kontrol et.
+            </p>
+
+            <Button asChild className="w-full">
+              <Link href="/auth/login">
+                Giriş sayfasına dön
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

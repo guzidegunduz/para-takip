@@ -1,10 +1,31 @@
-import { DeployButton } from "@/components/deploy-button";
-import { EnvVarWarning } from "@/components/env-var-warning";
-import { AuthButton } from "@/components/auth-button";
-import { ThemeSwitcher } from "@/components/theme-switcher";
-import { hasEnvVars } from "@/lib/utils";
 import Link from "next/link";
 import { Suspense } from "react";
+
+import { AuthButton } from "@/components/auth-button";
+import { ThemeSwitcher } from "@/components/theme-switcher";
+
+const navigationLinks = [
+  {
+    href: "/protected/accounts",
+    label: "Hesaplar",
+  },
+  {
+    href: "/protected/transactions",
+    label: "İşlemler",
+  },
+  {
+    href: "/protected/import",
+    label: "Ekstre Yükle",
+  },
+  {
+    href: "/protected/rules",
+    label: "Kurallar",
+  },
+  {
+    href: "/protected/budgets",
+    label: "Bütçeler",
+  },
+];
 
 export default function ProtectedLayout({
   children,
@@ -12,44 +33,52 @@ export default function ProtectedLayout({
   children: React.ReactNode;
 }) {
   return (
-    <main className="min-h-screen flex flex-col items-center">
-      <div className="flex-1 w-full flex flex-col gap-20 items-center">
-        <nav className="w-full flex justify-center border-b border-b-foreground/10 h-16">
-          <div className="w-full max-w-5xl flex justify-between items-center p-3 px-5 text-sm">
-            <div className="flex gap-5 items-center font-semibold">
-              <Link href={"/"}>Next.js Supabase Starter</Link>
-              <div className="flex items-center gap-2">
-                <DeployButton />
-              </div>
-            </div>
-            {!hasEnvVars ? (
-              <EnvVarWarning />
-            ) : (
-              <Suspense>
-                <AuthButton />
-              </Suspense>
-            )}
-          </div>
-        </nav>
-        <div className="flex-1 flex flex-col gap-20 max-w-5xl p-5">
-          {children}
-        </div>
+    <main className="min-h-screen">
+      <nav className="border-b bg-background">
+        <div className="mx-auto flex min-h-16 w-full max-w-5xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3">
+          <Link
+            href="/protected"
+            className="shrink-0 text-lg font-bold"
+          >
+            Para Takip
+          </Link>
 
-        <footer className="w-full flex items-center justify-center border-t mx-auto text-center text-xs gap-8 py-16">
-          <p>
-            Powered by{" "}
-            <a
-              href="https://supabase.com/?utm_source=create-next-app&utm_medium=template&utm_term=nextjs"
-              target="_blank"
-              className="font-bold hover:underline"
-              rel="noreferrer"
+          <div className="order-3 flex w-full items-center gap-5 overflow-x-auto pb-1 md:order-none md:w-auto md:flex-1 md:justify-center md:overflow-visible md:pb-0">
+            {navigationLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="whitespace-nowrap text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {link.label}
+              </Link>
+            ))}
+          </div>
+
+          <div className="ml-auto shrink-0 md:ml-0">
+            <Suspense
+              fallback={
+                <span className="text-sm text-muted-foreground">
+                  Yükleniyor...
+                </span>
+              }
             >
-              Supabase
-            </a>
-          </p>
-          <ThemeSwitcher />
-        </footer>
+              <AuthButton />
+            </Suspense>
+          </div>
+        </div>
+      </nav>
+
+      <div className="mx-auto w-full max-w-5xl px-5 py-8">
+        {children}
       </div>
+
+      <footer className="mt-12 border-t">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-8 text-sm text-muted-foreground">
+          <p>Para Takip Uygulaması</p>
+          <ThemeSwitcher />
+        </div>
+      </footer>
     </main>
   );
 }

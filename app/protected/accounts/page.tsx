@@ -1,0 +1,267 @@
+import { Suspense } from "react";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { createClient } from "@/lib/supabase/server";
+
+async function createAccount(formData: FormData) {
+  "use server";
+
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/auth/login");
+  }
+
+  const name = String(formData.get("name") ?? "").trim();
+  const bankName = String(formData.get("bank_name") ?? "").trim();
+  const accountType = String(formData.get("account_type") ?? "bank");
+  const openingBalance = Number(formData.get("opening_balance") ?? 0);
+
+  const validAccountTypes = ["bank", "cash", "credit_card"];
+
+  if (!name) {
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(
+        "Hesap adı boş bırakılamaz.",
+      )}`,
+    );
+  }
+
+  if (!validAccountTypes.includes(accountType)) {
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(
+        "Geçerli bir hesap türü seçmelisin.",
+      )}`,
+    );
+  }
+
+  if (!Number.isFinite(openingBalance)) {
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(
+        "Başlangıç bakiyesi geçerli bir sayı olmalıdır.",
+      )}`,
+    );
+  }
+
+  const { error } = await supabase.from("accounts").insert({
+    user_id: user.id,
+    name,
+    bank_name: bankName || null,
+    account_type: accountType,
+    currency: "TRY",
+    opening_balance: openingBalance,
+  });
+
+  if (error) {
+    const message =
+      error.code === "23505"
+        ? "Bu isimde bir hesabın zaten var."
+        : `Hesap kaydedilemedi: ${error.message}`;
+
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(message)}`,
+    );
+  }
+
+  revalidatePath("/protected/accounts");
+
+  redirect(
+    `/protected/accounts?success=${encodeURIComponent(
+      "Hesap başarıyla oluşturuldu.",
+    )}`,
+  );
+}
+
+type AccountsPageProps = {
+  searchParams: Promise<{
+    error?: string;
+    success?: string;
+  }>;
+};
+
+async function AccountsContent({
+  searchParams,
+}: AccountsPageProps) {
+  const messages = await searchParams;
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/auth/login");
+  }
+
+  const { data: accounts, error: accountsError } = await supabase
+    .from("accounts")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  const accountTypeNames: Record<string, string> = {
+    bank: "Banka hesabı",
+    cash: "Nakit",
+    credit_card: "Kredi kartı",
+  };
+
+  return (
+    <div className="w-full space-y-8">
+      <div>
+        <h1 className="text-3xl font-bold">Hesaplarım</h1>
+        <p className="mt-2 text-muted-foreground">
+          Banka, nakit ve kredi kartı hesaplarını buradan yönetebilirsin.
+        </p>
+      </div>
+
+      {messages.error && (
+        <div className="rounded-md border border-red-300 bg-red-50 p-4 text-sm text-red-700">
+          {messages.error}
+        </div>
+      )}
+
+      {messages.success && (
+        <div className="rounded-md border border-green-300 bg-green-50 p-4 text-sm text-green-700">
+          {messages.success}
+        </div>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Yeni hesap oluştur</CardTitle>
+          <CardDescription>
+            Para hareketlerini takip edeceğin hesabı ekle.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent>
+          <form action={createAccount} className="space-y-5">
+            <div className="space-y-2">
+              <Label htmlFor="name">Hesap adı</Label>
+              <Input
+                id="name"
+                name="name"
+                placeholder="Örneğin: Maaş hesabım"
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="bank_name">Banka adı</Label>
+              <Input
+                id="bank_name"
+                name="bank_name"
+                placeholder="Örneğin: Ziraat Bankası"
+              />
+              <p className="text-xs text-muted-foreground">
+                Nakit hesabı oluşturuyorsan boş bırakabilirsin.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="account_type">Hesap türü</Label>
+              <select
+                id="account_type"
+                name="account_type"
+                defaultValue="bank"
+                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+              >
+                <option value="bank">Banka hesabı</option>
+                <option value="cash">Nakit</option>
+                <option value="credit_card">Kredi kartı</option>
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="opening_balance">Başlangıç bakiyesi</Label>
+              <Input
+                id="opening_balance"
+                name="opening_balance"
+                type="number"
+                step="0.01"
+                defaultValue="0"
+                required
+              />
+              <p className="text-xs text-muted-foreground">
+                Hesabında şu anda bulunan para miktarını yaz.
+              </p>
+            </div>
+
+            <Button type="submit">Hesabı kaydet</Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <div className="space-y-4">
+        <h2 className="text-xl font-semibold">Kayıtlı hesaplar</h2>
+
+        {accountsError && (
+          <p className="text-sm text-red-600">
+            Hesaplar yüklenemedi: {accountsError.message}
+          </p>
+        )}
+
+        {!accountsError && accounts?.length === 0 && (
+          <p className="rounded-md border p-4 text-sm text-muted-foreground">
+            Henüz bir hesap oluşturmadın.
+          </p>
+        )}
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {accounts?.map((account) => (
+            <Card key={account.id}>
+              <CardHeader>
+                <CardTitle>{account.name}</CardTitle>
+                <CardDescription>
+                  {account.bank_name || "Banka belirtilmedi"}
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent className="space-y-2">
+                <p className="text-sm">
+                  Tür:{" "}
+                  {accountTypeNames[account.account_type] ??
+                    account.account_type}
+                </p>
+
+                <p className="text-2xl font-bold">
+                  {new Intl.NumberFormat("tr-TR", {
+                    style: "currency",
+                    currency: account.currency,
+                  }).format(Number(account.opening_balance))}
+                </p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+export default function AccountsPage(props: AccountsPageProps) {
+  return (
+    <Suspense
+      fallback={
+        <p className="p-5 text-sm text-muted-foreground">
+          Hesaplar yükleniyor...
+        </p>
+      }
+    >
+      <AccountsContent {...props} />
+    </Suspense>
+  );
+}

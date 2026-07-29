@@ -38,7 +38,7 @@ export function ForgotPasswordForm({
       if (error) throw error;
       setSuccess(true);
     } catch (error: unknown) {
-      setError(error instanceof Error ? error.message : "An error occurred");
+      setError(error instanceof Error ? error.message : "Şifre sıfırlama sırasında bir hata oluştu.");
     } finally {
       setIsLoading(false);
     }
@@ -49,30 +49,35 @@ export function ForgotPasswordForm({
       {success ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-2xl">Check Your Email</CardTitle>
-            <CardDescription>Password reset instructions sent</CardDescription>
+            <CardTitle className="text-2xl">
+  E-postanı kontrol et
+</CardTitle>
+<CardDescription>
+  Şifre sıfırlama bağlantısı gönderildi.
+</CardDescription>
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground">
-              If you registered using your email and password, you will receive
-              a password reset email.
-            </p>
+  Bu e-posta adresiyle kayıtlı bir hesap varsa şifre sıfırlama
+  bağlantısı gelen kutuna ulaşacaktır.
+</p>
           </CardContent>
         </Card>
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle className="text-2xl">Reset Your Password</CardTitle>
-            <CardDescription>
-              Type in your email and we&apos;ll send you a link to reset your
-              password
-            </CardDescription>
+            <CardTitle className="text-2xl">
+  Şifreni sıfırla
+</CardTitle>
+<CardDescription>
+  E-posta adresini yaz, sana şifre yenileme bağlantısı gönderelim.
+</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleForgotPassword}>
               <div className="flex flex-col gap-6">
                 <div className="grid gap-2">
-                  <Label htmlFor="email">Email</Label>
+                  <Label htmlFor="email">E-posta</Label>
                   <Input
                     id="email"
                     type="email"
@@ -84,17 +89,17 @@ export function ForgotPasswordForm({
                 </div>
                 {error && <p className="text-sm text-red-500">{error}</p>}
                 <Button type="submit" className="w-full" disabled={isLoading}>
-                  {isLoading ? "Sending..." : "Send reset email"}
+                  {isLoading ? "Gönderiliyor..." : "Sıfırlama bağlantısı gönder"}
                 </Button>
               </div>
               <div className="mt-4 text-center text-sm">
-                Already have an account?{" "}
-                <Link
-                  href="/auth/login"
-                  className="underline underline-offset-4"
-                >
-                  Login
-                </Link>
+                Şifreni hatırladın mı?{" "}
+<Link
+  href="/auth/login"
+  className="font-medium underline underline-offset-4"
+>
+  Giriş yap
+</Link>
               </div>
             </form>
           </CardContent>
