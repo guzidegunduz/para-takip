@@ -112,6 +112,27 @@ async function AccountsContent({
     .from("accounts")
     .select("*")
     .order("created_at", { ascending: false });
+    const { data: accountTransactions, error: transactionsError } =
+  await supabase
+    .from("transactions")
+    .select("account_id, amount, direction");
+
+const transactionTotalsByAccount = new Map<string, number>();
+
+for (const transaction of accountTransactions ?? []) {
+  const signedAmount =
+    transaction.direction === "income"
+      ? Number(transaction.amount)
+      : -Number(transaction.amount);
+
+  const previousTotal =
+    transactionTotalsByAccount.get(transaction.account_id) ?? 0;
+
+  transactionTotalsByAccount.set(
+    transaction.account_id,
+    previousTotal + signedAmount,
+  );
+}
 
   const accountTypeNames: Record<string, string> = {
     bank: "Banka hesabı",
@@ -214,6 +235,11 @@ async function AccountsContent({
             Hesaplar yüklenemedi: {accountsError.message}
           </p>
         )}
+        {transactionsError && (
+  <p className="text-sm text-red-600">
+    Hesap hareketleri yüklenemedi: {transactionsError.message}
+  </p>
+)}
 
         {!accountsError && accounts?.length === 0 && (
           <p className="rounded-md border p-4 text-sm text-muted-foreground">
@@ -242,7 +268,10 @@ async function AccountsContent({
                   {new Intl.NumberFormat("tr-TR", {
                     style: "currency",
                     currency: account.currency,
-                  }).format(Number(account.opening_balance))}
+                  }).format(
+  Number(account.opening_balance) +
+    (transactionTotalsByAccount.get(account.id) ?? 0),
+)}
                 </p>
               </CardContent>
             </Card>

@@ -1,6 +1,8 @@
 "use client";
 
 import Papa from "papaparse";
+import * as XLSX from "xlsx";
+import { readKuveytTurkPdf } from "@/lib/pdf/kuveyt-turk";
 import { ChangeEvent, useState } from "react";
 import { saveCsvTransactions } from "@/app/protected/import/actions";
 import { Button } from "@/components/ui/button";
@@ -86,8 +88,28 @@ function parseAmount(value: string) {
     .replace(/TL/gi, "")
     .replace(/[^\d,.-]/g, "");
 
-  if (cleaned.includes(",")) {
-    cleaned = cleaned.replace(/\./g, "").replace(",", ".");
+  const lastComma = cleaned.lastIndexOf(",");
+  const lastDot = cleaned.lastIndexOf(".");
+
+  if (lastComma !== -1 && lastDot !== -1) {
+    if (lastComma > lastDot) {
+      // Türkçe biçim: 1.760,00
+      cleaned = cleaned
+        .replace(/\./g, "")
+        .replace(",", ".");
+    } else {
+      // İngilizce biçim: 1,760.00
+      cleaned = cleaned.replace(/,/g, "");
+    }
+  } else if (/^-?\d{1,3}(,\d{3})+$/.test(cleaned)) {
+  // İngilizce binlik biçim: 1,760
+  cleaned = cleaned.replace(/,/g, "");
+} else if (lastComma !== -1) {
+  // Türkçe ondalık biçim: 1760,50
+  cleaned = cleaned.replace(",", ".");
+} else if (/^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+    // Türkçe binlik biçim: 1.760
+    cleaned = cleaned.replace(/\./g, "");
   }
 
   return Number(cleaned);
@@ -117,6 +139,302 @@ function determineDirection(
 
   return originalAmount < 0 ? "expense" : "income";
 }
+function predictCategory(
+  description: string,
+  direction: "income" | "expense",
+) {
+  const normalized = normalizeText(description);
+
+  const isMoneyTransfer = [
+    "fast para transferi",
+    "para transferi",
+    "eft",
+    "havale",
+  ].some((keyword) => normalized.includes(keyword));
+
+  if (direction === "income") {
+    if (normalized.includes("maas")) {
+      return "Maaş";
+    }
+
+    if (normalized.includes("burs")) {
+      return "Burs";
+    }
+
+    if (
+      normalized.includes("iade") ||
+      normalized.includes("refund")
+    ) {
+      return "İade";
+    }
+
+    if (isMoneyTransfer) {
+      return "Gelen Para Transferi";
+    }
+
+    return "Diğer Gelir";
+  }
+
+  if (isMoneyTransfer) {
+    return "Giden Para Transferi";
+  }
+
+  if (/(?:^|[-_\s])fat[0-9]/.test(normalized)) {
+    return "Fatura";
+  }
+
+  const waterUtilityCodes = [
+  "aski",
+  "asat",
+  "baski",
+  "buski",
+  "deski",
+  "diski",
+  "eski",
+  "gaski",
+  "hatsu",
+  "iski",
+  "izsu",
+  "kaski",
+  "isu",
+  "koski",
+  "maski",
+  "marsu",
+  "meski",
+  "muski",
+  "oski",
+  "saski",
+  "suski",
+  "teski",
+  "tiski",
+  "vaski",
+  "maraskaski",
+  "manisasu",
+];
+
+const waterBillPhrases = [
+  "su faturasi",
+  "su tahsilati",
+  "su bedeli",
+  "su aboneligi",
+  "su abonelik",
+  "su ve kanalizasyon",
+  "su kanalizasyon",
+  "belediye su",
+  "belediyesi su",
+  "icme suyu",
+];
+
+const hasWaterUtilityCode = waterUtilityCodes.some((code) =>
+  new RegExp(`(?:^|[^a-z])${code}(?:[^a-z]|$)`).test(
+    normalized,
+  ),
+);
+
+const hasWaterBillPhrase = waterBillPhrases.some((phrase) =>
+  normalized.includes(phrase),
+);
+
+if (hasWaterUtilityCode || hasWaterBillPhrase) {
+  return "Fatura";
+}
+
+  const patterns = [
+    {
+  category: "Kredi Kartı Ödemesi",
+  keywords: [
+    "kredi karti odeme tahsilati",
+    "kredi karti odemesi",
+    "kredi karti odeme",
+    "k.karti odeme",
+    "kk odeme",
+    "kk tahsilat",
+    "kredi karti borc odemesi",
+  ],
+},
+{
+  category: "Vergi",
+  keywords: [
+    "vergi",
+    "vergi odemesi",
+    "vergi tahsilati",
+    "gelir idaresi",
+    "gib.gov.tr",
+    "motorlu tasitlar vergisi",
+    "mtv odemesi",
+  ],
+},
+    {
+      category: "Yemek",
+      keywords: [
+        "yemeksepeti",
+        "coffee",
+        "kahve",
+        "doner",
+        "pilav",
+        "pizza",
+        "bowl",
+        "trendyol yemek",
+        "getir yemek",
+        "restoran",
+        "restaurant",
+        "cafe",
+        "kahve",
+        "burger",
+        "popeyes",
+        "mcdonalds",
+      ],
+    },
+    {
+      category: "Market",
+      keywords: [
+        "a101",
+        "gida",
+        "sarkuteri",
+        "bufe",
+        "bakkal",
+        "manav",
+        "gross",
+        "bim",
+        "migros",
+        "sok market",
+        "carrefour",
+        "gida market",
+        "file market",
+        "macrocenter",
+        "market",
+      ],
+    },
+    {
+      category: "Ulaşım",
+      keywords: [
+        "metro",
+        "ulas",
+        "ulasim",
+        "otobus",
+        "taksi",
+        "uber",
+        "kentkart",
+        "ulasim",
+        "obilet",
+        "marti",
+        "tcdd",
+        "istanbulkart",
+        "akbil",
+      ],
+    },
+    {
+      category: "Abonelik",
+      keywords: [
+        "spotify",
+        "pro",
+        "netflix",
+        "youtube premium",
+        "hbo max",
+        "hbo",
+        "exxen",
+        "prime video",
+        "apple.com/bill",
+        "google play",
+      ],
+    },
+    {
+      category: "Sağlık",
+      keywords: [
+        "eczane",
+        "hastane",
+        "klinik",
+        "medikal",
+      ],
+    },
+    {
+      category: "Fatura",
+      keywords: [
+        "elektrik",
+        "dogalgaz",
+        "su faturasi",
+        "turkcell",
+        "trkcll",
+        "vodafone",
+        "vodafo",
+      
+        "turk telekom",
+        "kurum odemesi",
+        "kurum tahsilati",
+      ],
+    },
+    {
+      category: "Eğitim",
+      keywords: [
+        "udemy",
+        "osym",
+        "olcme secme ve yer",
+        "kurs",
+        "kitap",
+        "okul",
+        "universite",
+        "yurt odemesi",
+        "yurt tahsilatlari",
+      ],
+    },
+    {
+      category: "Giyim",
+      keywords: [
+        "lc waikiki",
+        "defacto",
+        "koton",
+        "zara",
+        "hm.com",
+        "bershka",
+        "stradivarius",
+        "trendyolmilla",
+        "pullbear",
+        "pull&bear",
+
+      ],
+    },
+    {
+      category: "Eğlence",
+      keywords: [
+        "sinema",
+        "cinema",
+        "tiyatro",
+        "biletix",
+        "oyun",
+      ],
+    },
+    {
+      category: "Kira",
+      keywords: ["kira"],
+    },
+    {
+  category: "Alışveriş",
+  keywords: [
+    "gratis",
+    "trendyol",
+    "watsons",
+    "rossmann",
+    "sephora",
+    "hepsiburada",
+    "n11",
+    "amazon",
+    "boyner",
+    "satis",
+    "pos satis",
+    "kartli satis",
+    "vending",
+  ],
+},
+  ];
+
+  return (
+    patterns.find((pattern) =>
+      pattern.keywords.some((keyword) =>
+        normalized.includes(keyword),
+      ),
+    )?.category ?? "Diğer"
+  );
+}
 export function CsvPreview({ accounts }: CsvPreviewProps) {
   const [rows, setRows] = useState<PreviewRow[]>([]);
   const [fileName, setFileName] = useState("");
@@ -128,45 +446,132 @@ const [saveResult, setSaveResult] = useState<{
   ok: boolean;
   message: string;
 } | null>(null);
-
-  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+async function handleFile(
+  event: ChangeEvent<HTMLInputElement>,
+) {
   const file = event.target.files?.[0];
 
   setRows([]);
   setGeneralError("");
   setSaveResult(null);
 
-    if (!file) {
-      setFileName("");
+  if (!file) {
+    setFileName("");
+    return;
+  }
+
+  const lowerFileName = file.name.toLocaleLowerCase("tr-TR");
+
+const isCsv = lowerFileName.endsWith(".csv");
+
+const isExcel =
+  lowerFileName.endsWith(".xlsx") ||
+  lowerFileName.endsWith(".xls");
+
+const isPdf = lowerFileName.endsWith(".pdf");
+
+if (!isCsv && !isExcel && !isPdf) {
+  setGeneralError(
+    "Lütfen PDF, CSV, XLS veya XLSX uzantılı bir ekstre seç.",
+  );
+  setFileName("");
+  return;
+}
+
+setFileName(file.name);
+
+let csvText = "";
+
+try {
+  if (isPdf) {
+    csvText = await readKuveytTurkPdf(file);
+  } else if (isExcel) {
+    const fileBuffer = await file.arrayBuffer();
+    const workbook = XLSX.read(fileBuffer);
+
+    const firstSheetName = workbook.SheetNames[0];
+    const firstSheet = firstSheetName
+      ? workbook.Sheets[firstSheetName]
+      : undefined;
+
+    if (!firstSheet) {
+      setGeneralError(
+        "Excel dosyasında okunabilecek bir çalışma sayfası bulunamadı.",
+      );
       return;
     }
 
-    if (!file.name.toLocaleLowerCase("tr-TR").endsWith(".csv")) {
-      setGeneralError("Lütfen CSV uzantılı bir dosya seç.");
-      setFileName("");
-      return;
-    }
+    const excelRows = XLSX.utils.sheet_to_json<
+  (string | number)[]
+>(firstSheet, {
+  header: 1,
+  defval: "",
+  raw: false,
+});
 
-    setFileName(file.name);
+const headerRowIndex = excelRows.findIndex((row) => {
+  const columnNames = row.map((value) =>
+    normalizeText(String(value)),
+  );
 
-const fileText = await file.text();
-const lines = fileText.split(/\r?\n/);
+  const hasDate = columnNames.some((name) =>
+    ["tarih", "islem tarihi", "date"].includes(name),
+  );
 
-const firstLine = lines[0]?.trim() ?? "";
-const secondLine = lines[1]?.trim() ?? "";
+  const hasDescription = columnNames.some((name) =>
+    [
+      "aciklama",
+      "islem aciklamasi",
+      "description",
+    ].includes(name),
+  );
 
-const firstLineHasSeparator =
-  firstLine.includes(";") || firstLine.includes(",");
+  const hasAmount = columnNames.some((name) =>
+    ["tutar", "islem tutari", "amount"].includes(name),
+  );
 
-const secondLineHasSeparator =
-  secondLine.includes(";") || secondLine.includes(",");
+  return hasDate && hasDescription && hasAmount;
+});
 
-const hasNumbersTableName =
-  !firstLineHasSeparator && secondLineHasSeparator;
+if (headerRowIndex === -1) {
+  setGeneralError(
+    "Excel dosyasında tarih, açıklama ve tutar başlıkları bulunamadı.",
+  );
+  return;
+}
 
-const csvText = hasNumbersTableName
-  ? lines.slice(1).join("\n")
-  : fileText;
+const transactionTable = excelRows.slice(headerRowIndex);
+
+csvText = Papa.unparse(transactionTable);
+
+  } else {
+    const fileText = await file.text();
+    const lines = fileText.split(/\r?\n/);
+
+    const firstLine = lines[0]?.trim() ?? "";
+    const secondLine = lines[1]?.trim() ?? "";
+
+    const firstLineHasSeparator =
+      firstLine.includes(";") || firstLine.includes(",");
+
+    const secondLineHasSeparator =
+      secondLine.includes(";") || secondLine.includes(",");
+
+    const hasNumbersTableName =
+      !firstLineHasSeparator && secondLineHasSeparator;
+
+    csvText = hasNumbersTableName
+      ? lines.slice(1).join("\n")
+      : fileText;
+  }
+} catch (error) {
+  setGeneralError(
+    error instanceof Error
+      ? error.message
+      : "Ekstre dosyası okunamadı. Dosyanın bozuk olmadığını kontrol et.",
+  );
+  return;
+}
 
 Papa.parse<Record<string, string>>(csvText, {
       header: true,
@@ -206,9 +611,6 @@ Papa.parse<Record<string, string>>(csvText, {
             "direction",
           ]);
 
-          const category =
-            findValue(row, ["kategori", "category"]) || "Diğer";
-
           const date = parseDate(rawDate);
           const originalAmount = parseAmount(rawAmount);
 
@@ -216,6 +618,14 @@ Papa.parse<Record<string, string>>(csvText, {
             rawDirection,
             originalAmount,
           );
+          const importedCategory = findValue(row, [
+  "kategori",
+  "category",
+]);
+
+const category =
+  importedCategory ||
+  predictCategory(description, direction);
 
           const amount = Math.abs(originalAmount);
 
@@ -245,7 +655,11 @@ Papa.parse<Record<string, string>>(csvText, {
           };
         });
 
-        setRows(parsedRows);
+        setRows(
+  parsedRows.filter(
+    (row) => Boolean(row.date || row.description),
+  ),
+);
       },
 
       error() {
@@ -353,11 +767,11 @@ Papa.parse<Record<string, string>>(csvText, {
   </div>
 
   <div className="space-y-2">
-    <Label htmlFor="csv-file">CSV dosyası</Label>
+    <Label htmlFor="csv-file">Ekstre dosyası</Label>
     <Input
       id="csv-file"
       type="file"
-      accept=".csv,text/csv"
+      accept=".pdf,.csv,.xls,.xlsx,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
       onChange={handleFile}
     />
   </div>

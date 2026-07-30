@@ -246,11 +246,18 @@ const category =
       .filter(Boolean),
   );
 
-  const newRows = preparedRows.filter(
-    (row) => !existingHashes.has(row.import_hash),
-  );
+  const seenHashes = new Set(existingHashes);
+let skippedCount = 0;
 
-  const skippedCount = preparedRows.length - newRows.length;
+const newRows = preparedRows.filter((row) => {
+  if (seenHashes.has(row.import_hash)) {
+    skippedCount += 1;
+    return false;
+  }
+
+  seenHashes.add(row.import_hash);
+  return true;
+});
 
   if (newRows.length > 0) {
     const { error: insertError } = await supabase
