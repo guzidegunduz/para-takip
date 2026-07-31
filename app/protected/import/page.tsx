@@ -28,7 +28,7 @@ export default function ImportPage() {
     <Suspense
       fallback={
         <p className="p-5 text-sm text-muted-foreground">
-          CSV ekranı yükleniyor...
+          Ekstre ekranı yükleniyor...
         </p>
       }
     >

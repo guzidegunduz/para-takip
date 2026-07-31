@@ -72,7 +72,7 @@ export async function saveCsvTransactions(
   if (!accountId) {
     return {
       ok: false,
-      message: "CSV satırlarının kaydedileceği hesabı seçmelisin.",
+      message: "Ekstre işlemlerinin kaydedileceği hesabı seçmelisin.",
       ...emptyResult,
     };
   }
@@ -80,7 +80,7 @@ export async function saveCsvTransactions(
   if (rows.length === 0) {
     return {
       ok: false,
-      message: "Kaydedilecek geçerli CSV satırı bulunamadı.",
+      message: "Kaydedilecek geçerli işlem bulunamadı.",
       ...emptyResult,
     };
   }
@@ -267,7 +267,7 @@ const newRows = preparedRows.filter((row) => {
     if (insertError) {
       return {
         ok: false,
-        message: `CSV satırları kaydedilemedi: ${insertError.message}`,
+        message: `Ekstre işlemleri kaydedilemedi: ${insertError.message}`,
         insertedCount: 0,
         skippedCount,
         invalidCount,

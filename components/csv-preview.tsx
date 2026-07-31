@@ -3,6 +3,7 @@
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { readKuveytTurkPdf } from "@/lib/pdf/kuveyt-turk";
+import { readGarantiPdf } from "../lib/pdf/garanti";
 import { ChangeEvent, useState } from "react";
 import { saveCsvTransactions } from "@/app/protected/import/actions";
 import { Button } from "@/components/ui/button";
@@ -145,12 +146,16 @@ function predictCategory(
 ) {
   const normalized = normalizeText(description);
 
-  const isMoneyTransfer = [
+  const isMoneyTransfer =
+  [
     "fast para transferi",
     "para transferi",
     "eft",
     "havale",
-  ].some((keyword) => normalized.includes(keyword));
+  ].some((keyword) =>
+    normalized.includes(keyword),
+  ) ||
+  /(?:^|[^a-z])fast(?:[^a-z]|$)/.test(normalized);
 
   if (direction === "income") {
     if (normalized.includes("maas")) {
@@ -275,7 +280,7 @@ if (hasWaterUtilityCode || hasWaterBillPhrase) {
         "pizza",
         "bowl",
         "trendyol yemek",
-        "getir yemek",
+        "getir",
         "restoran",
         "restaurant",
         "cafe",
@@ -283,6 +288,9 @@ if (hasWaterUtilityCode || hasWaterBillPhrase) {
         "burger",
         "popeyes",
         "mcdonalds",
+        "pasta",
+        "tatli",
+        "cay",
       ],
     },
     {
@@ -484,8 +492,12 @@ let csvText = "";
 
 try {
   if (isPdf) {
+  try {
     csvText = await readKuveytTurkPdf(file);
-  } else if (isExcel) {
+  } catch {
+    csvText = await readGarantiPdf(file);
+  }
+} else if (isExcel) {
     const fileBuffer = await file.arrayBuffer();
     const workbook = XLSX.read(fileBuffer);
 
@@ -580,7 +592,7 @@ Papa.parse<Record<string, string>>(csvText, {
       complete(results) {
         if (results.errors.length > 0 && results.data.length === 0) {
           setGeneralError(
-            "CSV dosyası okunamadı. Dosya biçimini kontrol et.",
+            "Ekstre dosyası okunamadı. Dosya biçimini kontrol et.",
           );
           return;
         }
@@ -663,7 +675,7 @@ const category =
       },
 
       error() {
-        setGeneralError("CSV dosyası okunurken bir hata oluştu.");
+        setGeneralError("Ekstre dosyası okunurken bir hata oluştu.");
       },
     });
   }
@@ -711,7 +723,7 @@ const category =
   } catch {
     setSaveResult({
       ok: false,
-      message: "CSV işlemleri kaydedilirken beklenmeyen bir hata oluştu.",
+      message: "Ekstre işlemleri kaydedilirken beklenmeyen bir hata oluştu.",
     });
   } finally {
     setIsSaving(false);
@@ -724,17 +736,17 @@ const category =
   return (
     <div className="w-full space-y-8">
       <div>
-        <h1 className="text-3xl font-bold">CSV yükle</h1>
-        <p className="mt-2 text-muted-foreground">
-          Banka hareketlerini CSV dosyasından okuyup ön izleyebilirsin.
-        </p>
+        <h1 className="text-3xl font-bold">Ekstre yükle</h1>
+<p className="mt-2 text-muted-foreground">
+  Banka ekstrelerini PDF, Excel veya CSV dosyasından okuyup ön izleyebilirsin.
+</p>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle>Dosya seç</CardTitle>
           <CardDescription>
-            CSV dosyasında tarih, açıklama ve tutar sütunları bulunmalıdır.
+            PDF, Excel veya CSV formatındaki banka ekstreni seç.
           </CardDescription>
         </CardHeader>
 
@@ -761,7 +773,7 @@ const category =
 
     {accounts.length === 0 && (
       <p className="text-sm text-red-600">
-        CSV aktarımı için önce bir hesap oluşturmalısın.
+       Ekstre yüklemek için önce bir hesap oluşturmalısın.
       </p>
     )}
   </div>
