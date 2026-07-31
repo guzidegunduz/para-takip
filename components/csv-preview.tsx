@@ -32,9 +32,16 @@ type AccountOption = {
   name: string;
   currency: string;
 };
+type CategoryOption = {
+  id: string;
+  name: string;
+  direction: string;
+  icon: string | null;
+};
 
 type CsvPreviewProps = {
   accounts: AccountOption[];
+  categories: CategoryOption[];
 };
 
 function normalizeText(value: string) {
@@ -335,7 +342,7 @@ if (hasWaterUtilityCode || hasWaterBillPhrase) {
       category: "Abonelik",
       keywords: [
         "spotify",
-        "pro",
+        "premium",
         "netflix",
         "youtube premium",
         "hbo max",
@@ -408,6 +415,8 @@ if (hasWaterUtilityCode || hasWaterBillPhrase) {
         "cinema",
         "tiyatro",
         "biletix",
+        "paribu",
+        "cinemaximum",
         "oyun",
       ],
     },
@@ -443,7 +452,10 @@ if (hasWaterUtilityCode || hasWaterBillPhrase) {
     )?.category ?? "Diğer"
   );
 }
-export function CsvPreview({ accounts }: CsvPreviewProps) {
+export function CsvPreview({
+  accounts,
+  categories,
+}: CsvPreviewProps) {
   const [rows, setRows] = useState<PreviewRow[]>([]);
   const [fileName, setFileName] = useState("");
   const [generalError, setGeneralError] = useState("");
@@ -845,7 +857,53 @@ const category =
                           : "Gider"}
                       </td>
 
-                      <td className="p-3">{row.category}</td>
+                      <td className="p-3">
+  <select
+    value={row.category}
+    disabled={Boolean(row.error)}
+    onChange={(event) => {
+      const selectedCategory = event.target.value;
+
+      setRows((currentRows) =>
+        currentRows.map((currentRow) =>
+          currentRow.rowNumber === row.rowNumber
+            ? {
+                ...currentRow,
+                category: selectedCategory,
+              }
+            : currentRow,
+        ),
+      );
+    }}
+    className="h-9 min-w-44 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50"
+  >
+    {!categories.some(
+      (category) =>
+        category.direction === row.direction &&
+        category.name === row.category,
+    ) && (
+      <option value={row.category}>
+        {row.category}
+      </option>
+    )}
+
+    {categories
+      .filter(
+        (category) =>
+          category.direction === row.direction,
+      )
+      .map((category) => (
+        <option
+          key={category.id}
+          value={category.name}
+        >
+          {category.icon
+            ? `${category.icon} ${category.name}`
+            : category.name}
+        </option>
+      ))}
+  </select>
+</td>
 
                       <td className="p-3 text-right">
                         {Number.isFinite(row.amount)

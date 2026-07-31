@@ -15,12 +15,25 @@ async function ImportContent() {
     redirect("/auth/login");
   }
 
-  const { data: accounts } = await supabase
-    .from("accounts")
-    .select("id, name, currency")
-    .order("created_at", { ascending: true });
+  const [{ data: accounts }, { data: categories }] =
+  await Promise.all([
+    supabase
+      .from("accounts")
+      .select("id, name, currency")
+      .order("created_at", { ascending: true }),
 
-  return <CsvPreview accounts={accounts ?? []} />;
+    supabase
+      .from("categories")
+      .select("id, name, direction, icon")
+      .order("name", { ascending: true }),
+  ]);
+
+return (
+  <CsvPreview
+    accounts={accounts ?? []}
+    categories={categories ?? []}
+  />
+);
 }
 
 export default function ImportPage() {
