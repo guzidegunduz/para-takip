@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { getExchangeRate } from "@/lib/exchange-rate";
 import { DeleteTransactionButton } from "@/components/delete-transaction-button";
+import { ExportTransactionsButton } from "@/components/export-transactions-button";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -441,6 +442,30 @@ const visibleTransactions = (transactions ?? []).filter(
     return true;
   },
 );
+const exportRows = visibleTransactions.map((transaction) => {
+  const account = getSingleRelation<{
+    name: string;
+    currency: string;
+  }>(transaction.accounts);
+
+  const category = getSingleRelation<{
+    name: string;
+    icon: string;
+  }>(transaction.categories);
+
+  return {
+    date: transaction.transaction_date,
+    direction: transaction.direction,
+    description: transaction.description,
+    category: category?.name ?? "Kategorisiz",
+    account: account?.name ?? "Hesap bulunamadı",
+    amount: Number(transaction.amount),
+    currency:
+      transaction.target_currency ||
+      account?.currency ||
+      "TRY",
+  };
+});
 
   const expenseCategories =
     categories?.filter((category) => category.direction === "expense") ?? [];
@@ -736,7 +761,11 @@ const visibleTransactions = (transactions ?? []).filter(
 </Card>
 
       <div className="space-y-4">
-        <h2 className="text-xl font-semibold">İşlem sonuçları</h2>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <h2 className="text-xl font-semibold">İşlem sonuçları</h2>
+
+  <ExportTransactionsButton rows={exportRows} />
+</div>
 
         {transactionsError && (
           <p className="text-sm text-red-600">
