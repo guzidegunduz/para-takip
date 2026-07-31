@@ -10,6 +10,10 @@ const navigationLinks = [
     label: "Hesaplar",
   },
   {
+  href: "/protected/categories",
+  label: "Kategoriler",
+},
+  {
     href: "/protected/transactions",
     label: "İşlemler",
   },
