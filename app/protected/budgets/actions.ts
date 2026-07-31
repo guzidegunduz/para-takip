@@ -86,6 +86,14 @@ export async function saveBudget(formData: FormData) {
       )}`,
     );
   }
+  const { data: userSettings } = await supabase
+  .from("user_settings")
+  .select("primary_currency")
+  .eq("user_id", user.id)
+  .maybeSingle();
+
+const primaryCurrency =
+  userSettings?.primary_currency ?? "TRY";
 
   const { error } = await supabase
     .from("budgets")
@@ -96,6 +104,7 @@ export async function saveBudget(formData: FormData) {
         year,
         month,
         amount: Number(amount.toFixed(2)),
+        currency: primaryCurrency,
         updated_at: new Date().toISOString(),
       },
       {

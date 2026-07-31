@@ -30,9 +30,26 @@ async function createAccount(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   const bankName = String(formData.get("bank_name") ?? "").trim();
   const accountType = String(formData.get("account_type") ?? "bank");
+  const currency = String(
+  formData.get("currency") ?? "TRY",
+)
+  .trim()
+  .toUpperCase();
   const openingBalance = Number(formData.get("opening_balance") ?? 0);
 
   const validAccountTypes = ["bank", "cash", "credit_card"];
+  const validCurrencies = [
+  "TRY",
+  "USD",
+  "EUR",
+  "GBP",
+  "CHF",
+  "JPY",
+  "CAD",
+  "AUD",
+  "SAR",
+  "AED",
+];
 
   if (!name) {
     redirect(
@@ -49,6 +66,13 @@ async function createAccount(formData: FormData) {
       )}`,
     );
   }
+  if (!validCurrencies.includes(currency)) {
+  redirect(
+    `/protected/accounts?error=${encodeURIComponent(
+      "Geçerli bir para birimi seçmelisin.",
+    )}`,
+  );
+}
 
   if (!Number.isFinite(openingBalance)) {
     redirect(
@@ -63,7 +87,7 @@ async function createAccount(formData: FormData) {
     name,
     bank_name: bankName || null,
     account_type: accountType,
-    currency: "TRY",
+    currency,
     opening_balance: openingBalance,
   });
 
@@ -208,6 +232,35 @@ for (const transaction of accountTransactions ?? []) {
             </div>
 
             <div className="space-y-2">
+              <div className="space-y-2">
+  <Label htmlFor="currency">Hesap para birimi</Label>
+
+  <select
+    id="currency"
+    name="currency"
+    defaultValue="TRY"
+    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+  >
+    <option value="TRY">Türk lirası (TRY)</option>
+    <option value="USD">Amerikan doları (USD)</option>
+    <option value="EUR">Euro (EUR)</option>
+    <option value="GBP">İngiliz sterlini (GBP)</option>
+    <option value="CHF">İsviçre frangı (CHF)</option>
+    <option value="JPY">Japon yeni (JPY)</option>
+    <option value="CAD">Kanada doları (CAD)</option>
+    <option value="AUD">Avustralya doları (AUD)</option>
+    <option value="SAR">
+      Suudi Arabistan riyali (SAR)
+    </option>
+    <option value="AED">
+      Birleşik Arap Emirlikleri dirhemi (AED)
+    </option>
+  </select>
+
+  <p className="text-xs text-muted-foreground">
+    Bu hesabın gerçek para birimini seç.
+  </p>
+</div>
               <Label htmlFor="opening_balance">Başlangıç bakiyesi</Label>
               <Input
                 id="opening_balance"

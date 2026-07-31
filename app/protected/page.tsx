@@ -8,14 +8,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  convertAmount,
+  type ExchangeRateCache,
+} from "@/lib/currency-conversion";
 import { createClient } from "@/lib/supabase/server";
 
-function formatMoney(value: number) {
-  return new Intl.NumberFormat("tr-TR", {
-    style: "currency",
-    currency: "TRY",
-  }).format(value);
-}
 function getSingleRelation<T>(
   relation: T | T[] | null | undefined,
 ): T | null {
@@ -36,6 +34,20 @@ async function DashboardContent() {
   if (!user) {
     redirect("/auth/login");
   }
+  const { data: userSettings } = await supabase
+  .from("user_settings")
+  .select("primary_currency")
+  .eq("user_id", user.id)
+  .maybeSingle();
+
+const primaryCurrency =
+  userSettings?.primary_currency ?? "TRY";
+
+const formatMoney = (value: number) =>
+  new Intl.NumberFormat("tr-TR", {
+    style: "currency",
+    currency: primaryCurrency,
+  }).format(value);
 
   const now = new Date();
   const year = now.getFullYear();
@@ -73,40 +85,44 @@ const historyStart = `${historyStartDate.getFullYear()}-${String(
     .from("accounts")
     .select("id");
 
-  const { data: transactions, error: transactionsError } = await supabase
-    .from("transactions")
-    .select(`
-      id,
-      transaction_date,
-      description,
-      amount,
-      direction,
-      created_at,
-      categories (
-        name,
-        icon
-      ),
-      accounts (
-        name
-      )
-    `)
-    .gte("transaction_date", monthStart)
-    .lt("transaction_date", nextMonthStart)
-    
-    .order("transaction_date", { ascending: false })
-    .order("created_at", { ascending: false });
+  const {
+  data: rawTransactions,
+  error: transactionsError,
+} = await supabase
+  .from("transactions")
+  .select(`
+    id,
+    transaction_date,
+    description,
+    amount,
+    target_currency,
+    direction,
+    created_at,
+    categories (
+      name,
+      icon
+    ),
+    accounts (
+      name
+    )
+  `)
+  .gte("transaction_date", monthStart)
+  .lt("transaction_date", nextMonthStart)
+  .order("transaction_date", { ascending: false })
+  .order("created_at", { ascending: false });
 
-    const {
-  data: previousMonthExpenses,
+const {
+  data: rawPreviousMonthExpenses,
   error: previousMonthError,
 } = await supabase
   .from("transactions")
-  .select("amount")
+  .select("amount, target_currency, transaction_date")
   .eq("direction", "expense")
   .gte("transaction_date", previousMonthStart)
   .lt("transaction_date", monthStart);
-  const {
-  data: expenseHistory,
+
+const {
+  data: rawExpenseHistory,
   error: expenseHistoryError,
 } = await supabase
   .from("transactions")
@@ -114,12 +130,65 @@ const historyStart = `${historyStartDate.getFullYear()}-${String(
     id,
     description,
     amount,
+    target_currency,
     transaction_date
   `)
   .eq("direction", "expense")
   .gte("transaction_date", historyStart)
   .lt("transaction_date", nextMonthStart)
   .order("transaction_date", { ascending: false });
+
+const rateCache: ExchangeRateCache = new Map();
+
+const [
+  transactions,
+  previousMonthExpenses,
+  expenseHistory,
+] = await Promise.all([
+  Promise.all(
+    (rawTransactions ?? []).map(async (transaction) => ({
+      ...transaction,
+      amount: await convertAmount({
+        amount: Number(transaction.amount),
+        fromCurrency:
+          transaction.target_currency ?? "TRY",
+        toCurrency: primaryCurrency,
+        date: transaction.transaction_date,
+        rateCache,
+      }),
+    })),
+  ),
+
+  Promise.all(
+    (rawPreviousMonthExpenses ?? []).map(
+      async (transaction) => ({
+        ...transaction,
+        amount: await convertAmount({
+          amount: Number(transaction.amount),
+          fromCurrency:
+            transaction.target_currency ?? "TRY",
+          toCurrency: primaryCurrency,
+          date: transaction.transaction_date,
+          rateCache,
+        }),
+      }),
+    ),
+  ),
+
+  Promise.all(
+    (rawExpenseHistory ?? []).map(async (transaction) => ({
+      ...transaction,
+      amount: await convertAmount({
+        amount: Number(transaction.amount),
+        fromCurrency:
+          transaction.target_currency ?? "TRY",
+        toCurrency: primaryCurrency,
+        date: transaction.transaction_date,
+        rateCache,
+      }),
+    })),
+  ),
+]);
 
   const totalIncome =
     transactions

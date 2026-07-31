@@ -25,6 +25,10 @@ const navigationLinks = [
     href: "/protected/budgets",
     label: "Bütçeler",
   },
+  {
+  href: "/protected/settings",
+  label: "Ayarlar",
+},
 ];
 
 export default function ProtectedLayout({

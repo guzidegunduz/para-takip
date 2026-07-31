@@ -21,14 +21,12 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  convertAmount,
+  type ExchangeRateCache,
+} from "@/lib/currency-conversion";
 import { createClient } from "@/lib/supabase/server";
 
-function formatMoney(value: number) {
-  return new Intl.NumberFormat("tr-TR", {
-    style: "currency",
-    currency: "TRY",
-  }).format(value);
-}
 function getSingleRelation<T>(
   relation: T | T[] | null | undefined,
 ): T | null {
@@ -76,6 +74,20 @@ async function BudgetsContent({
   if (!user) {
     redirect("/auth/login");
   }
+  const { data: userSettings } = await supabase
+  .from("user_settings")
+  .select("primary_currency")
+  .eq("user_id", user.id)
+  .maybeSingle();
+
+const primaryCurrency =
+  userSettings?.primary_currency ?? "TRY";
+
+const formatMoney = (value: number) =>
+  new Intl.NumberFormat("tr-TR", {
+    style: "currency",
+    currency: primaryCurrency,
+  }).format(value);
 
   const now = new Date();
 
@@ -116,40 +128,77 @@ async function BudgetsContent({
   }).format(new Date(selectedYear, selectedMonth - 1, 1));
 
   const [
-    { data: expenseCategories },
-    { data: budgets, error: budgetsError },
-    { data: expenses, error: expensesError },
-  ] = await Promise.all([
-    supabase
-      .from("categories")
-      .select("id, name, icon")
-      .eq("direction", "expense")
-      .order("name", { ascending: true }),
+  { data: expenseCategories },
+  { data: rawBudgets, error: budgetsError },
+  { data: rawExpenses, error: expensesError },
+] = await Promise.all([
+  supabase
+    .from("categories")
+    .select("id, name, icon")
+    .eq("direction", "expense")
+    .order("name", { ascending: true }),
 
-    supabase
-      .from("budgets")
-      .select(`
-        id,
-        category_id,
-        amount,
-        year,
-        month,
-        categories (
-          name,
-          icon
-        )
-      `)
-      .eq("year", selectedYear)
-      .eq("month", selectedMonth)
-      .order("created_at", { ascending: true }),
+  supabase
+    .from("budgets")
+    .select(`
+      id,
+      category_id,
+      amount,
+      currency,
+      year,
+      month,
+      categories (
+        name,
+        icon
+      )
+    `)
+    .eq("year", selectedYear)
+    .eq("month", selectedMonth)
+    .order("created_at", { ascending: true }),
 
-    supabase
-      .from("transactions")
-      .select("category_id, amount")
-      .eq("direction", "expense")
-      .gte("transaction_date", monthStart)
-      .lt("transaction_date", nextMonthStart),
-  ]);
+  supabase
+    .from("transactions")
+    .select(`
+      category_id,
+      amount,
+      target_currency,
+      transaction_date
+    `)
+    .eq("direction", "expense")
+    .gte("transaction_date", monthStart)
+    .lt("transaction_date", nextMonthStart),
+]);
+
+const rateCache: ExchangeRateCache = new Map();
+
+const [budgets, expenses] = await Promise.all([
+  Promise.all(
+    (rawBudgets ?? []).map(async (budget) => ({
+      ...budget,
+      amount: await convertAmount({
+        amount: Number(budget.amount),
+        fromCurrency: budget.currency ?? "TRY",
+        toCurrency: primaryCurrency,
+        date: monthStart,
+        rateCache,
+      }),
+    })),
+  ),
+
+  Promise.all(
+    (rawExpenses ?? []).map(async (expense) => ({
+      ...expense,
+      amount: await convertAmount({
+        amount: Number(expense.amount),
+        fromCurrency:
+          expense.target_currency ?? "TRY",
+        toCurrency: primaryCurrency,
+        date: expense.transaction_date,
+        rateCache,
+      }),
+    })),
+  ),
+]);
 
   const spentByCategory = new Map<string, number>();
 
@@ -336,7 +385,9 @@ async function BudgetsContent({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="amount">Aylık bütçe tutarı</Label>
+              <Label htmlFor="amount">
+  Aylık bütçe tutarı ({primaryCurrency})
+</Label>
               <Input
                 id="amount"
                 name="amount"
@@ -346,6 +397,9 @@ async function BudgetsContent({
                 placeholder="Örneğin: 5000"
                 required
               />
+              <p className="text-sm text-muted-foreground">
+  Yeni bütçe {primaryCurrency} para birimiyle kaydedilir.
+</p>
             </div>
 
             <Button type="submit">
