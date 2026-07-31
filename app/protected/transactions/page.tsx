@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import Link from "next/link";
+import { getExchangeRate } from "@/lib/exchange-rate";
 import { DeleteTransactionButton } from "@/components/delete-transaction-button";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,6 +56,11 @@ async function createTransaction(formData: FormData) {
   const transactionDate = String(
     formData.get("transaction_date") ?? "",
   );
+  const transactionCurrency = String(
+  formData.get("transaction_currency") ?? "",
+)
+  .trim()
+  .toUpperCase();
 
   const amountText = String(formData.get("amount") ?? "").replace(",", ".");
   const amount = Number(amountText);
@@ -98,10 +104,17 @@ async function createTransaction(formData: FormData) {
       )}`,
     );
   }
+  if (!/^[A-Z]{3}$/.test(transactionCurrency)) {
+  redirect(
+    `/protected/transactions?error=${encodeURIComponent(
+      "İşlemin para birimini seçmelisin.",
+    )}`,
+  );
+}
 
   const { data: account } = await supabase
     .from("accounts")
-    .select("id")
+    .select("id, currency")
     .eq("id", accountId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -113,6 +126,34 @@ async function createTransaction(formData: FormData) {
       )}`,
     );
   }
+  const targetCurrency = String(account.currency)
+  .trim()
+  .toUpperCase();
+
+let exchangeRate = 1;
+
+try {
+  exchangeRate = await getExchangeRate({
+    from: transactionCurrency,
+    to: targetCurrency,
+    date: transactionDate,
+  });
+} catch (error) {
+  const message =
+    error instanceof Error
+      ? error.message
+      : "Kur bilgisi alınamadı.";
+
+  redirect(
+    `/protected/transactions?error=${encodeURIComponent(
+      message,
+    )}`,
+  );
+}
+
+const convertedAmount = Number(
+  (amount * exchangeRate).toFixed(2),
+);
 
   const {
   data: availableCategories,
@@ -196,13 +237,21 @@ if (category.direction !== direction) {
   );
 }
 
-  const { error } = await supabase.from("transactions").insert({
+  const { error } = await supabase
+  .from("transactions")
+  .insert({
     user_id: user.id,
     account_id: accountId,
     category_id: category.id,
     transaction_date: transactionDate,
     description,
-    amount,
+
+    amount: convertedAmount,
+    original_amount: Number(amount.toFixed(2)),
+    original_currency: transactionCurrency,
+    exchange_rate: exchangeRate,
+    target_currency: targetCurrency,
+
     direction,
     source: "manual",
   });
@@ -315,11 +364,15 @@ async function TransactionsContent({
     transaction_date,
     description,
     amount,
+    original_amount,
+    original_currency,
+    exchange_rate,
+    target_currency,
     direction,
     created_at,
     accounts (
-      name,
-      currency
+    name,
+    currency
     ),
     categories (
       name,
@@ -489,6 +542,35 @@ const visibleTransactions = (transactions ?? []).filter(
                   required
                 />
               </div>
+              <div className="space-y-2">
+  <Label htmlFor="transaction_currency">
+    İşlemin para birimi
+  </Label>
+
+  <select
+    id="transaction_currency"
+    name="transaction_currency"
+    defaultValue={accounts[0]?.currency ?? "TRY"}
+    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+    required
+  >
+    <option value="TRY">Türk lirası (TRY)</option>
+    <option value="USD">Amerikan doları (USD)</option>
+    <option value="EUR">Euro (EUR)</option>
+    <option value="GBP">İngiliz sterlini (GBP)</option>
+    <option value="CHF">İsviçre frangı (CHF)</option>
+    <option value="JPY">Japon yeni (JPY)</option>
+    <option value="CAD">Kanada doları (CAD)</option>
+    <option value="AUD">Avustralya doları (AUD)</option>
+    <option value="SAR">Suudi Arabistan riyali (SAR)</option>
+    <option value="AED">BAE dirhemi (AED)</option>
+  </select>
+
+  <p className="text-xs text-muted-foreground">
+    Hesabın para biriminden farklıysa tutar işlem tarihindeki
+    referans kurla otomatik çevrilir.
+  </p>
+</div>
 
               <div className="space-y-2">
                 <Label htmlFor="transaction_date">Tarih</Label>
@@ -718,6 +800,32 @@ const visibleTransactions = (transactions ?? []).filter(
       
     }).format(Number(transaction.amount))}
   </p>
+  {transaction.original_currency &&
+  transaction.target_currency &&
+  transaction.original_currency !==
+    transaction.target_currency &&
+  transaction.original_amount !== null &&
+  transaction.original_amount !== undefined && (
+    <p className="text-xs text-muted-foreground">
+      Asıl tutar:{" "}
+      {new Intl.NumberFormat("tr-TR", {
+        style: "currency",
+        currency: transaction.original_currency,
+      }).format(Number(transaction.original_amount))}
+      {transaction.exchange_rate && (
+        <>
+          {" · "}
+          Kur:{" "}
+          {Number(
+            transaction.exchange_rate,
+          ).toLocaleString("tr-TR", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 6,
+          })}
+        </>
+      )}
+    </p>
+  )}
 
   <div className="flex items-center gap-2">
   <Button asChild type="button" variant="outline" size="sm">

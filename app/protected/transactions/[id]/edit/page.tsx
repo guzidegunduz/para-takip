@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-
+import { getExchangeRate } from "@/lib/exchange-rate";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -35,6 +35,11 @@ async function updateTransaction(formData: FormData) {
   const transactionDate = String(
     formData.get("transaction_date") ?? "",
   );
+  const transactionCurrency = String(
+  formData.get("transaction_currency") ?? "",
+)
+  .trim()
+  .toUpperCase();
 
   const amount = Number(
     String(formData.get("amount") ?? "").replace(",", "."),
@@ -48,7 +53,8 @@ async function updateTransaction(formData: FormData) {
     !transactionDate ||
     !["income", "expense"].includes(direction) ||
     !Number.isFinite(amount) ||
-    amount <= 0
+amount <= 0 ||
+!/^[A-Z]{3}$/.test(transactionCurrency)
   ) {
     redirect(
       `/protected/transactions?error=${encodeURIComponent(
@@ -60,7 +66,7 @@ async function updateTransaction(formData: FormData) {
   const [{ data: account }, { data: category }] = await Promise.all([
     supabase
       .from("accounts")
-      .select("id")
+      .select("id, currency")
       .eq("id", accountId)
       .eq("user_id", user.id)
       .maybeSingle(),
@@ -88,17 +94,51 @@ async function updateTransaction(formData: FormData) {
       )}`,
     );
   }
+  const targetCurrency = String(account.currency)
+  .trim()
+  .toUpperCase();
+
+let exchangeRate = 1;
+
+try {
+  exchangeRate = await getExchangeRate({
+    from: transactionCurrency,
+    to: targetCurrency,
+    date: transactionDate,
+  });
+} catch (error) {
+  const message =
+    error instanceof Error
+      ? error.message
+      : "Kur bilgisi alınamadı.";
+
+  redirect(
+    `/protected/transactions?error=${encodeURIComponent(
+      message,
+    )}`,
+  );
+}
+
+const convertedAmount = Number(
+  (amount * exchangeRate).toFixed(2),
+);
 
   const { error } = await supabase
     .from("transactions")
     .update({
-      account_id: accountId,
-      category_id: categoryId,
-      transaction_date: transactionDate,
-      description,
-      amount,
-      direction,
-    })
+  account_id: accountId,
+  category_id: categoryId,
+  transaction_date: transactionDate,
+  description,
+
+  amount: convertedAmount,
+  original_amount: Number(amount.toFixed(2)),
+  original_currency: transactionCurrency,
+  exchange_rate: exchangeRate,
+  target_currency: targetCurrency,
+
+  direction,
+})
     .eq("id", transactionId)
     .eq("user_id", user.id);
 
@@ -241,10 +281,39 @@ async function EditTransactionContent({
                 type="number"
                 min="0.01"
                 step="0.01"
-                defaultValue={transaction.amount}
+                defaultValue={
+  transaction.original_amount ??
+  transaction.amount
+}
                 required
               />
             </div>
+            <div className="space-y-2">
+  <Label htmlFor="transaction_currency">
+    İşlemin para birimi
+  </Label>
+
+  <select
+    id="transaction_currency"
+    name="transaction_currency"
+    defaultValue={
+      transaction.original_currency ?? "TRY"
+    }
+    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+    required
+  >
+    <option value="TRY">Türk lirası (TRY)</option>
+    <option value="USD">Amerikan doları (USD)</option>
+    <option value="EUR">Euro (EUR)</option>
+    <option value="GBP">İngiliz sterlini (GBP)</option>
+    <option value="CHF">İsviçre frangı (CHF)</option>
+    <option value="JPY">Japon yeni (JPY)</option>
+    <option value="CAD">Kanada doları (CAD)</option>
+    <option value="AUD">Avustralya doları (AUD)</option>
+    <option value="SAR">Suudi Arabistan riyali (SAR)</option>
+    <option value="AED">BAE dirhemi (AED)</option>
+  </select>
+</div>
 
             <div className="space-y-2">
               <Label htmlFor="transaction_date">Tarih</Label>

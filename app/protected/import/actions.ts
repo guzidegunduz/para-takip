@@ -2,13 +2,14 @@
 
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
-
+import { getExchangeRate } from "@/lib/exchange-rate";
 import { createClient } from "@/lib/supabase/server";
 
 export type CsvImportRow = {
   date: string;
   description: string;
   amount: number;
+  currency: string;
   direction: "income" | "expense";
   category: string;
 };
@@ -27,7 +28,13 @@ type TransactionInsert = {
   category_id: string;
   transaction_date: string;
   description: string;
+
   amount: number;
+  original_amount: number;
+  original_currency: string;
+  exchange_rate: number;
+  target_currency: string;
+
   direction: "income" | "expense";
   source: "csv";
   import_hash: string;
@@ -87,7 +94,7 @@ export async function saveCsvTransactions(
 
   const { data: account, error: accountError } = await supabase
     .from("accounts")
-    .select("id")
+    .select("id, currency")
     .eq("id", accountId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -126,6 +133,11 @@ if (rulesError) {
     ...emptyResult,
   };
 }
+const targetCurrency = String(account.currency)
+  .trim()
+  .toUpperCase();
+
+const rateCache = new Map<string, number>();
 
   const preparedRows: TransactionInsert[] = [];
   let invalidCount = 0;
@@ -137,12 +149,17 @@ if (rulesError) {
       Number.isFinite(row.amount) && row.amount > 0;
     const validDirection =
       row.direction === "income" || row.direction === "expense";
+      const validCurrency =
+  /^[A-Z]{3}$/.test(
+    row.currency.trim().toUpperCase(),
+  );
 
     if (
       !validDate ||
       !validDescription ||
       !validAmount ||
-      !validDirection
+!validDirection ||
+!validCurrency
     ) {
       invalidCount += 1;
       continue;
@@ -185,19 +202,63 @@ const category =
       invalidCount += 1;
       continue;
     }
+    const originalCurrency = row.currency
+  .trim()
+  .toUpperCase();
 
-    const importHash = createHash("sha256")
-      .update(
-        [
-          user.id,
-          accountId,
-          row.date,
-          normalizeText(row.description),
-          row.amount.toFixed(2),
-          row.direction,
-        ].join("|"),
-      )
-      .digest("hex");
+const rateCacheKey = [
+  row.date,
+  originalCurrency,
+  targetCurrency,
+].join("|");
+
+let exchangeRate = rateCache.get(rateCacheKey);
+
+if (exchangeRate === undefined) {
+  try {
+    exchangeRate = await getExchangeRate({
+      from: originalCurrency,
+      to: targetCurrency,
+      date: row.date,
+    });
+
+    rateCache.set(rateCacheKey, exchangeRate);
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Kur bilgisi alınamadı.";
+
+    return {
+      ok: false,
+      message: `${row.date} tarihli işlem çevrilemedi: ${message}`,
+      insertedCount: 0,
+      skippedCount: 0,
+      invalidCount,
+    };
+  }
+}
+
+const convertedAmount = Number(
+  (row.amount * exchangeRate).toFixed(2),
+);
+
+    const hashParts = [
+  user.id,
+  accountId,
+  row.date,
+  normalizeText(row.description),
+  row.amount.toFixed(2),
+  row.direction,
+];
+
+if (originalCurrency !== targetCurrency) {
+  hashParts.push(originalCurrency);
+}
+
+const importHash = createHash("sha256")
+  .update(hashParts.join("|"))
+  .digest("hex");
 
     preparedRows.push({
       user_id: user.id,
@@ -205,7 +266,11 @@ const category =
       category_id: category.id,
       transaction_date: row.date,
       description: row.description.trim(),
-      amount: Number(row.amount.toFixed(2)),
+      amount: convertedAmount,
+original_amount: Number(row.amount.toFixed(2)),
+original_currency: originalCurrency,
+exchange_rate: exchangeRate,
+target_currency: targetCurrency,
       direction: row.direction,
       source: "csv",
       import_hash: importHash,

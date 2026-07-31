@@ -23,6 +23,7 @@ type PreviewRow = {
   date: string;
   description: string;
   amount: number;
+  currency: string;
   direction: "income" | "expense";
   category: string;
   error?: string;
@@ -65,6 +66,41 @@ function findValue(
   );
 
   return entry?.[1]?.trim() ?? "";
+}
+function detectCurrency(
+  currencyValue: string,
+  amountValue: string,
+  fallbackCurrency: string,
+) {
+  const text = `${currencyValue} ${amountValue}`
+    .trim()
+    .toLocaleUpperCase("tr-TR");
+
+  const currencyPatterns = [
+    { currency: "USD", pattern: /(?:USD|\$)/ },
+    { currency: "EUR", pattern: /(?:EUR|€)/ },
+    { currency: "GBP", pattern: /(?:GBP|£)/ },
+    { currency: "CHF", pattern: /(?:CHF)/ },
+    { currency: "JPY", pattern: /(?:JPY|¥)/ },
+    { currency: "CAD", pattern: /(?:CAD)/ },
+    { currency: "AUD", pattern: /(?:AUD)/ },
+    { currency: "SAR", pattern: /(?:SAR)/ },
+    { currency: "AED", pattern: /(?:AED)/ },
+    {
+      currency: "TRY",
+      pattern: /(?:TRY|₺|(?:^|\s)TL(?:\s|$))/,
+    },
+  ];
+
+  const match = currencyPatterns.find((item) =>
+    item.pattern.test(text),
+  );
+
+  return (
+  match?.currency ||
+  fallbackCurrency.trim().toUpperCase() ||
+  "TRY"
+);
 }
 
 function parseDate(value: string) {
@@ -609,6 +645,12 @@ Papa.parse<Record<string, string>>(csvText, {
           return;
         }
 
+        const selectedAccountCurrency =
+  accounts.find(
+    (account) =>
+      account.id === selectedAccountId,
+  )?.currency ?? "TRY";
+
         const parsedRows = results.data.map((row, index) => {
           const rawDate = findValue(row, [
             "tarih",
@@ -627,6 +669,13 @@ Papa.parse<Record<string, string>>(csvText, {
             "islem tutari",
             "amount",
           ]);
+          const rawCurrency = findValue(row, [
+  "para birimi",
+  "doviz cinsi",
+  "doviz turu",
+  "doviz",
+  "currency",
+]);
 
           const rawDirection = findValue(row, [
             "tur",
@@ -637,6 +686,11 @@ Papa.parse<Record<string, string>>(csvText, {
 
           const date = parseDate(rawDate);
           const originalAmount = parseAmount(rawAmount);
+          const currency = detectCurrency(
+  rawCurrency,
+  rawAmount,
+  selectedAccountCurrency,
+);
 
           const direction = determineDirection(
             rawDirection,
@@ -672,7 +726,8 @@ const category =
             date,
             description,
             amount,
-            direction,
+currency,
+direction,
             category,
             error:
               errors.length > 0 ? errors.join(", ") : undefined,
@@ -708,8 +763,9 @@ const category =
       date: row.date,
       description: row.description,
       amount: row.amount,
-      direction: row.direction,
-      category: row.category,
+currency: row.currency,
+direction: row.direction,
+category: row.category,
     }));
 
   if (validRows.length === 0) {
@@ -833,6 +889,7 @@ const category =
                     <th className="p-3">Açıklama</th>
                     <th className="p-3">Tür</th>
                     <th className="p-3">Kategori</th>
+                    <th className="p-3">Para birimi</th>
                     <th className="p-3 text-right">Tutar</th>
                     <th className="p-3">Durum</th>
                   </tr>
@@ -904,12 +961,46 @@ const category =
       ))}
   </select>
 </td>
+<td className="p-3">
+  <select
+    value={row.currency}
+    disabled={Boolean(row.error)}
+    onChange={(event) => {
+      const selectedCurrency =
+        event.target.value;
+
+      setRows((currentRows) =>
+        currentRows.map((currentRow) =>
+          currentRow.rowNumber ===
+          row.rowNumber
+            ? {
+                ...currentRow,
+                currency: selectedCurrency,
+              }
+            : currentRow,
+        ),
+      );
+    }}
+    className="h-9 min-w-24 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50"
+  >
+    <option value="TRY">TRY</option>
+    <option value="USD">USD</option>
+    <option value="EUR">EUR</option>
+    <option value="GBP">GBP</option>
+    <option value="CHF">CHF</option>
+    <option value="JPY">JPY</option>
+    <option value="CAD">CAD</option>
+    <option value="AUD">AUD</option>
+    <option value="SAR">SAR</option>
+    <option value="AED">AED</option>
+  </select>
+</td>
 
                       <td className="p-3 text-right">
                         {Number.isFinite(row.amount)
                           ? new Intl.NumberFormat("tr-TR", {
                               style: "currency",
-                              currency: "TRY",
+                              currency: row.currency,
                             }).format(row.amount)
                           : "Okunamadı"}
                       </td>
