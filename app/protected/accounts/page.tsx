@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-
+import { DeleteAccountButton } from "@/components/delete-account-button";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -110,7 +110,180 @@ async function createAccount(formData: FormData) {
     )}`,
   );
 }
+async function updateAccount(formData: FormData) {
+  "use server";
 
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/auth/login");
+  }
+
+  const accountId = String(formData.get("account_id") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const bankName = String(
+    formData.get("bank_name") ?? "",
+  ).trim();
+  const accountType = String(
+    formData.get("account_type") ?? "",
+  );
+  const openingBalance = Number(
+    formData.get("opening_balance") ?? 0,
+  );
+
+  const validAccountTypes = [
+    "bank",
+    "cash",
+    "credit_card",
+  ];
+
+  if (!accountId) {
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(
+        "Düzenlenecek hesap bulunamadı.",
+      )}`,
+    );
+  }
+
+  if (!name) {
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(
+        "Hesap adı boş bırakılamaz.",
+      )}`,
+    );
+  }
+
+  if (!validAccountTypes.includes(accountType)) {
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(
+        "Geçerli bir hesap türü seçmelisin.",
+      )}`,
+    );
+  }
+
+  if (!Number.isFinite(openingBalance)) {
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(
+        "Başlangıç bakiyesi geçerli bir sayı olmalıdır.",
+      )}`,
+    );
+  }
+
+  const { error } = await supabase
+    .from("accounts")
+    .update({
+      name,
+      bank_name: bankName || null,
+      account_type: accountType,
+      opening_balance: openingBalance,
+    })
+    .eq("id", accountId)
+    .eq("user_id", user.id);
+
+  if (error) {
+    const message =
+      error.code === "23505"
+        ? "Bu isimde başka bir hesabın zaten var."
+        : `Hesap güncellenemedi: ${error.message}`;
+
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(
+        message,
+      )}`,
+    );
+  }
+
+  revalidatePath("/protected/accounts");
+  revalidatePath("/protected");
+  revalidatePath("/protected/transactions");
+
+  redirect(
+    `/protected/accounts?success=${encodeURIComponent(
+      "Hesap bilgileri güncellendi.",
+    )}`,
+  );
+}
+
+async function deleteAccount(formData: FormData) {
+  "use server";
+
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/auth/login");
+  }
+
+  const accountId = String(
+    formData.get("account_id") ?? "",
+  );
+
+  if (!accountId) {
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(
+        "Silinecek hesap bulunamadı.",
+      )}`,
+    );
+  }
+
+  const {
+    count: transactionCount,
+    error: transactionCountError,
+  } = await supabase
+    .from("transactions")
+    .select("id", {
+      count: "exact",
+      head: true,
+    })
+    .eq("account_id", accountId)
+    .eq("user_id", user.id);
+
+  if (transactionCountError) {
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(
+        "Hesabın işlemleri kontrol edilemedi.",
+      )}`,
+    );
+  }
+
+  if ((transactionCount ?? 0) > 0) {
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(
+        "Bu hesapta kayıtlı işlemler bulunduğu için hesap silinemez. Önce hesaba ait işlemleri silmelisin.",
+      )}`,
+    );
+  }
+
+  const { error } = await supabase
+    .from("accounts")
+    .delete()
+    .eq("id", accountId)
+    .eq("user_id", user.id);
+
+  if (error) {
+    redirect(
+      `/protected/accounts?error=${encodeURIComponent(
+        `Hesap silinemedi: ${error.message}`,
+      )}`,
+    );
+  }
+
+  revalidatePath("/protected/accounts");
+  revalidatePath("/protected");
+
+  redirect(
+    `/protected/accounts?success=${encodeURIComponent(
+      "Hesap başarıyla silindi.",
+    )}`,
+  );
+}
 type AccountsPageProps = {
   searchParams: Promise<{
     error?: string;
@@ -310,23 +483,118 @@ for (const transaction of accountTransactions ?? []) {
                 </CardDescription>
               </CardHeader>
 
-              <CardContent className="space-y-2">
-                <p className="text-sm">
-                  Tür:{" "}
-                  {accountTypeNames[account.account_type] ??
-                    account.account_type}
-                </p>
+              <CardContent className="space-y-5">
+  <div className="space-y-2">
+    <p className="text-sm">
+      Tür:{" "}
+      {accountTypeNames[account.account_type] ??
+        account.account_type}
+    </p>
 
-                <p className="text-2xl font-bold">
-                  {new Intl.NumberFormat("tr-TR", {
-                    style: "currency",
-                    currency: account.currency,
-                  }).format(
-  Number(account.opening_balance) +
-    (transactionTotalsByAccount.get(account.id) ?? 0),
-)}
-                </p>
-              </CardContent>
+    <p className="text-sm text-muted-foreground">
+      Para birimi: {account.currency}
+    </p>
+
+    <p className="text-2xl font-bold">
+      {new Intl.NumberFormat("tr-TR", {
+        style: "currency",
+        currency: account.currency,
+      }).format(
+        Number(account.opening_balance) +
+          (transactionTotalsByAccount.get(account.id) ?? 0),
+      )}
+    </p>
+  </div>
+
+  <div className="border-t pt-5">
+    <form action={updateAccount} className="space-y-4">
+      <input
+        type="hidden"
+        name="account_id"
+        value={account.id}
+      />
+
+      <div className="space-y-2">
+        <Label htmlFor={`account-name-${account.id}`}>
+          Hesap adı
+        </Label>
+
+        <Input
+          id={`account-name-${account.id}`}
+          name="name"
+          defaultValue={account.name}
+          required
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor={`bank-name-${account.id}`}>
+          Banka adı
+        </Label>
+
+        <Input
+          id={`bank-name-${account.id}`}
+          name="bank_name"
+          defaultValue={account.bank_name ?? ""}
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor={`account-type-${account.id}`}>
+          Hesap türü
+        </Label>
+
+        <select
+          id={`account-type-${account.id}`}
+          name="account_type"
+          defaultValue={account.account_type}
+          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+          required
+        >
+          <option value="bank">Banka hesabı</option>
+          <option value="cash">Nakit</option>
+          <option value="credit_card">
+            Kredi kartı
+          </option>
+        </select>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor={`opening-balance-${account.id}`}>
+          Başlangıç bakiyesi
+        </Label>
+
+        <Input
+          id={`opening-balance-${account.id}`}
+          name="opening_balance"
+          type="number"
+          step="0.01"
+          defaultValue={account.opening_balance}
+          required
+        />
+      </div>
+
+      <p className="text-xs text-muted-foreground">
+        Hesabın para birimi, kayıtlı işlemlerin tutarlarını
+        bozmamak için sonradan değiştirilemez.
+      </p>
+
+      <Button type="submit" size="sm">
+        Değişiklikleri kaydet
+      </Button>
+    </form>
+
+    <form action={deleteAccount} className="mt-3">
+      <input
+        type="hidden"
+        name="account_id"
+        value={account.id}
+      />
+
+      <DeleteAccountButton />
+    </form>
+  </div>
+</CardContent>
             </Card>
           ))}
         </div>
