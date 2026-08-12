@@ -165,10 +165,23 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="mx-auto flex max-w-6xl flex-col gap-3 px-6 py-8 text-sm text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
-        <p>Para Takip Uygulaması</p>
-        <p>Kişisel finans takibi için geliştirildi.</p>
-      </footer>
+      <footer className="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-8 text-sm text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
+  <div>
+    <p className="font-medium text-zinc-300">
+      Para Takip Uygulaması
+    </p>
+    <p className="mt-1">
+      Kişisel finans takibi için geliştirildi.
+    </p>
+  </div>
+
+  <Link
+    href="/privacy"
+    className="transition hover:text-zinc-200"
+  >
+    Gizlilik ve Veri Kullanımı
+  </Link>
+</footer>
     </main>
   );
 }

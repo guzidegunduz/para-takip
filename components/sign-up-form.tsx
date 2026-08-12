@@ -107,6 +107,16 @@ export function SignUpForm({
               <Button type="submit" className="w-full" disabled={isLoading}>
   {isLoading ? "Hesap oluşturuluyor..." : "Kayıt ol"}
 </Button>
+<p className="text-center text-xs leading-5 text-muted-foreground">
+  Kayıt olarak{" "}
+  <Link
+    href="/privacy"
+    className="underline underline-offset-4 hover:text-foreground"
+  >
+    Gizlilik ve Veri Kullanımı
+  </Link>{" "}
+  sayfasını okuduğunu kabul edersin.
+</p>
 </div>
             <div className="mt-4 text-center text-sm">
               Zaten hesabın var mı?{" "}
