@@ -28,12 +28,13 @@ export default function PrivacyPage() {
             </h2>
 
             <p className="leading-7 text-muted-foreground">
-              Para Takip, kullanıcıların hesaplarını, gelirlerini,
-              giderlerini ve bütçelerini takip edebilmesi amacıyla
-              geliştirilmiş kişisel bir staj ve portföy projesidir.
-              Veriler yalnızca uygulamanın özelliklerini sunmak için
-              kullanılır.
-            </p>
+  Kullanıcılar hesaplarını, işlemlerini, kategorilerini,
+  kurallarını ve bütçelerini uygulama içindeki ilgili
+  ekranlardan silebilir. Kullanıcı hesabı ve hesaba bağlı
+  bütün finansal kayıtlar, Ayarlar sayfasındaki Hesabımı sil
+  seçeneği kullanılarak kalıcı olarak silinebilir. Bu işlem
+  geri alınamaz.
+</p>
           </section>
 
           <section className="space-y-3">

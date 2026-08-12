@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-
+import { DeleteAccountCard } from "@/components/delete-account-card";
 import { saveSettings } from "./actions";
 import { Button } from "@/components/ui/button";
 import {
@@ -131,6 +131,7 @@ async function SettingsContent({
           </form>
         </CardContent>
       </Card>
+            <DeleteAccountCard email={user.email ?? ""} />
     </div>
   );
 }
