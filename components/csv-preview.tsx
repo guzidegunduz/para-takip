@@ -854,6 +854,12 @@ category: row.category,
       accept=".pdf,.csv,.xls,.xlsx,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
       onChange={handleFile}
     />
+
+    <p className="text-xs text-muted-foreground">
+  Desteklenen dosya türleri: PDF, CSV ve Excel
+  (.xls, .xlsx). PDF desteği, uyumlu banka ekstreleri
+  için geçerlidir.
+</p>
   </div>
   
           {fileName && (
@@ -996,14 +1002,41 @@ category: row.category,
   </select>
 </td>
 
-                      <td className="p-3 text-right">
-                        {Number.isFinite(row.amount)
-                          ? new Intl.NumberFormat("tr-TR", {
-                              style: "currency",
-                              currency: row.currency,
-                            }).format(row.amount)
-                          : "Okunamadı"}
-                      </td>
+                      <td className="p-3">
+  <div className="flex min-w-36 items-center gap-2">
+    <Input
+      type="number"
+      min="0.01"
+      step="0.01"
+      value={
+        Number.isFinite(row.amount)
+          ? row.amount
+          : ""
+      }
+      disabled={Boolean(row.error)}
+      onChange={(event) => {
+        const newAmount = Number(event.target.value);
+
+        setRows((currentRows) =>
+          currentRows.map((currentRow) =>
+            currentRow.rowNumber === row.rowNumber
+              ? {
+                  ...currentRow,
+                  amount: newAmount,
+                }
+              : currentRow,
+          ),
+        );
+      }}
+      className="w-28 text-right"
+      aria-label={`${row.rowNumber}. satırın tutarı`}
+    />
+
+    <span className="text-xs font-medium text-muted-foreground">
+      {row.currency}
+    </span>
+  </div>
+</td>
 
                       <td className="p-3">
                         {row.error ? (

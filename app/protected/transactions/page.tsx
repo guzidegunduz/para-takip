@@ -331,6 +331,7 @@ type TransactionsPageProps = {
     direction?: string;
     start?: string;
     end?: string;
+    query?: string;
   }>;
 };
 
@@ -423,7 +424,8 @@ const { data: transactions, error: transactionsError } =
   await transactionsQuery
     .order("transaction_date", { ascending: false })
     .order("created_at", { ascending: false });
-const visibleTransactions = (transactions ?? []).filter(
+    const searchQuery = normalizeText(messages.query ?? "");
+    const visibleTransactions = (transactions ?? []).filter(
   (transaction) => {
     if (
       messages.start &&
@@ -438,6 +440,12 @@ const visibleTransactions = (transactions ?? []).filter(
     ) {
       return false;
     }
+    if (
+  searchQuery &&
+  !normalizeText(transaction.description).includes(searchQuery)
+) {
+  return false;
+}
 
     return true;
   },
@@ -665,6 +673,21 @@ const exportRows = visibleTransactions.map((transaction) => {
 
   <CardContent>
     <form method="get" className="grid gap-4 md:grid-cols-2">
+      <div className="space-y-2 md:col-span-2">
+  <Label htmlFor="filter-query">İşlem ara</Label>
+
+  <Input
+    id="filter-query"
+    name="query"
+    type="search"
+    defaultValue={messages.query || ""}
+    placeholder="Örneğin: Spotify, market veya FAST"
+  />
+
+  <p className="text-xs text-muted-foreground">
+    İşlem açıklamasında geçen bir kelimeyi yazabilirsin.
+  </p>
+</div>
       <div className="space-y-2">
         <Label htmlFor="filter-account">Hesap</Label>
         <select

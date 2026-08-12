@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import Link from "next/link";
 
 import {
   Card,
@@ -24,7 +25,17 @@ function getSingleRelation<T>(
   return relation ?? null;
 }
 
-async function DashboardContent() {
+type DashboardPageProps = {
+  searchParams: Promise<{
+    year?: string;
+    month?: string;
+  }>;
+};
+
+async function DashboardContent({
+  searchParams,
+}: DashboardPageProps) {
+  const filters = await searchParams;
   const supabase = await createClient();
 
   const {
@@ -50,17 +61,44 @@ const formatMoney = (value: number) =>
   }).format(value);
 
   const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
 
-  const monthStart = `${year}-${String(month + 1).padStart(2, "0")}-01`;
+const requestedYear = Number(filters.year);
+const requestedMonth = Number(filters.month);
 
-  const nextMonth = new Date(year, month + 1, 1);
-  const nextMonthStart = `${nextMonth.getFullYear()}-${String(
-    nextMonth.getMonth() + 1,
-  ).padStart(2, "0")}-01`;
+const year =
+  Number.isInteger(requestedYear) &&
+  requestedYear >= 2000 &&
+  requestedYear <= 2100
+    ? requestedYear
+    : now.getFullYear();
 
-  const previousMonth = new Date(year, month - 1, 1);
+const monthNumber =
+  Number.isInteger(requestedMonth) &&
+  requestedMonth >= 1 &&
+  requestedMonth <= 12
+    ? requestedMonth
+    : now.getMonth() + 1;
+
+const month = monthNumber - 1;
+const selectedDate = new Date(year, month, 1);
+
+const monthStart = `${year}-${String(monthNumber).padStart(2, "0")}-01`;
+
+const nextMonth = new Date(year, month + 1, 1);
+
+const nextMonthStart = `${nextMonth.getFullYear()}-${String(
+  nextMonth.getMonth() + 1,
+).padStart(2, "0")}-01`;
+
+const monthEndDate = new Date(year, month + 1, 0);
+
+const monthEnd = `${monthEndDate.getFullYear()}-${String(
+  monthEndDate.getMonth() + 1,
+).padStart(2, "0")}-${String(
+  monthEndDate.getDate(),
+).padStart(2, "0")}`;
+
+const previousMonth = new Date(year, month - 1, 1);
 
 const previousMonthStart = `${previousMonth.getFullYear()}-${String(
   previousMonth.getMonth() + 1,
@@ -70,16 +108,42 @@ const previousMonthName = new Intl.DateTimeFormat("tr-TR", {
   month: "long",
   year: "numeric",
 }).format(previousMonth);
+
 const historyStartDate = new Date(year, month - 5, 1);
 
 const historyStart = `${historyStartDate.getFullYear()}-${String(
   historyStartDate.getMonth() + 1,
 ).padStart(2, "0")}-01`;
 
-  const monthName = new Intl.DateTimeFormat("tr-TR", {
-    month: "long",
-    year: "numeric",
-  }).format(now);
+const monthName = new Intl.DateTimeFormat("tr-TR", {
+  month: "long",
+  year: "numeric",
+}).format(selectedDate);
+
+const monthOptions = [
+  "Ocak",
+  "Şubat",
+  "Mart",
+  "Nisan",
+  "Mayıs",
+  "Haziran",
+  "Temmuz",
+  "Ağustos",
+  "Eylül",
+  "Ekim",
+  "Kasım",
+  "Aralık",
+];
+
+const yearOptions = Array.from(
+  new Set([
+    ...Array.from(
+      { length: 8 },
+      (_, index) => now.getFullYear() - 6 + index,
+    ),
+    year,
+  ]),
+).sort((first, second) => first - second);
 
   const { data: accounts } = await supabase
     .from("accounts")
@@ -99,9 +163,10 @@ const historyStart = `${historyStartDate.getFullYear()}-${String(
     direction,
     created_at,
     categories (
-      name,
-      icon
-    ),
+  id,
+  name,
+  icon
+),
     accounts (
       name
     )
@@ -228,16 +293,19 @@ const expenseChangePercentage =
   const categoryMap = new Map<
     string,
     {
-      name: string;
-      icon: string;
-      total: number;
-    }
+  id: string | null;
+  name: string;
+  icon: string;
+  total: number;
+  count: number;
+}
   >();
 
   transactions
     ?.filter((transaction) => transaction.direction === "expense")
     .forEach((transaction) => {
       const category = getSingleRelation<{
+  id: string;
   name: string;
   icon: string;
 }>(transaction.categories);
@@ -248,19 +316,67 @@ const categoryIcon = category?.icon || "📦";
       const existing = categoryMap.get(categoryName);
 
       if (existing) {
-        existing.total += Number(transaction.amount);
-      } else {
+  existing.total += Number(transaction.amount);
+  existing.count += 1;
+} else {
         categoryMap.set(categoryName, {
-          name: categoryName,
-          icon: categoryIcon,
-          total: Number(transaction.amount),
-        });
+  id: category?.id ?? null,
+  name: categoryName,
+  icon: categoryIcon,
+  total: Number(transaction.amount),
+  count: 1,
+});
       }
     });
 
   const categoryTotals = Array.from(categoryMap.values()).sort(
     (first, second) => second.total - first.total,
   );
+  const categoryColors = [
+  "#3b82f6",
+  "#ef4444",
+  "#22c55e",
+  "#f59e0b",
+  "#8b5cf6",
+  "#ec4899",
+  "#06b6d4",
+  "#f97316",
+  "#84cc16",
+  "#6366f1",
+];
+
+let pieProgress = 0;
+
+const categoryChartItems = categoryTotals.map(
+  (category, index) => {
+    const percentage =
+      totalExpense > 0
+        ? (category.total / totalExpense) * 100
+        : 0;
+
+    const start = pieProgress;
+    const end = pieProgress + percentage;
+    pieProgress = end;
+
+    return {
+      ...category,
+      percentage,
+      start,
+      end,
+      color: categoryColors[index % categoryColors.length],
+    };
+  },
+);
+
+const pieBackground =
+  categoryChartItems.length > 0
+    ? `conic-gradient(${categoryChartItems
+        .map(
+          (category) =>
+            `${category.color} ${category.start}% ${category.end}%`,
+        )
+        .join(", ")})`
+    : "transparent";
 
   const merchantMap = new Map<
   string,
@@ -391,6 +507,61 @@ const recurringPayments = Array.from(
           {monthName} ayının para özeti
         </p>
       </div>
+      <form
+  method="get"
+  className="flex flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-end"
+>
+  <div className="w-full space-y-2 sm:max-w-52">
+    <label
+      htmlFor="dashboard-month"
+      className="text-sm font-medium"
+    >
+      Ay
+    </label>
+
+    <select
+      id="dashboard-month"
+      name="month"
+      defaultValue={String(monthNumber)}
+      className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+    >
+      {monthOptions.map((monthLabel, index) => (
+        <option key={monthLabel} value={index + 1}>
+          {monthLabel}
+        </option>
+      ))}
+    </select>
+  </div>
+
+  <div className="w-full space-y-2 sm:max-w-40">
+    <label
+      htmlFor="dashboard-year"
+      className="text-sm font-medium"
+    >
+      Yıl
+    </label>
+
+    <select
+      id="dashboard-year"
+      name="year"
+      defaultValue={String(year)}
+      className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+    >
+      {yearOptions.map((yearOption) => (
+        <option key={yearOption} value={yearOption}>
+          {yearOption}
+        </option>
+      ))}
+    </select>
+  </div>
+
+  <button
+    type="submit"
+    className="h-10 rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground"
+  >
+    Dönemi göster
+  </button>
+</form>
 
       {transactionsError && (
         <div className="rounded-md border border-red-300 bg-red-50 p-4 text-sm text-red-700">
@@ -503,41 +674,88 @@ const recurringPayments = Array.from(
               </p>
             ) : (
               <div className="space-y-5">
-                {categoryTotals.map((category) => {
-                  const percentage =
-                    totalExpense > 0
-                      ? (category.total / totalExpense) * 100
-                      : 0;
+                <div className="relative mx-auto h-52 w-52">
+  <div
+    className="h-full w-full rounded-full"
+    style={{ background: pieBackground }}
+    role="img"
+    aria-label="Kategori harcamaları pasta grafiği"
+  />
 
-                  return (
-                    <div key={category.name} className="space-y-2">
-                      <div className="flex items-center justify-between gap-4">
-                        <span className="text-sm font-medium">
-                          {category.icon} {category.name}
-                        </span>
+  <div className="absolute inset-12 flex flex-col items-center justify-center rounded-full bg-card text-center">
+    <span className="text-xs text-muted-foreground">
+      Toplam gider
+    </span>
 
-                        <span className="text-sm font-semibold">
-                          {formatMoney(category.total)}
-                        </span>
-                      </div>
+    <span className="mt-1 text-sm font-bold">
+      {formatMoney(totalExpense)}
+    </span>
+  </div>
+</div>
+                {categoryChartItems.map((category) => (
+  <div key={category.name} className="space-y-2">
+    <div className="flex items-center justify-between gap-4">
+      {category.id ? (
+        <Link
+          href={`/protected/transactions?category=${encodeURIComponent(
+            category.id,
+          )}&direction=expense&start=${monthStart}&end=${monthEnd}`}
+          className="group"
+        >
+          <span className="flex items-center gap-2 text-sm font-medium group-hover:underline">
+            <span
+              className="h-3 w-3 shrink-0 rounded-full"
+              style={{
+                backgroundColor: category.color,
+              }}
+            />
 
-                      <div className="h-2 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full bg-primary"
-                          style={{
-                            width: `${Math.min(percentage, 100)}%`,
-                          }}
-                        />
-                      </div>
+            <span>
+              {category.icon} {category.name}
+            </span>
+          </span>
 
-                      <p className="text-xs text-muted-foreground">
-                        Toplam giderin %{percentage.toFixed(1)} kadarı
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+          <span className="mt-1 block text-xs text-muted-foreground">
+            {category.count} işlem · Ayrıntıları gör
+          </span>
+        </Link>
+      ) : (
+        <span className="flex items-center gap-2 text-sm font-medium">
+          <span
+            className="h-3 w-3 shrink-0 rounded-full"
+            style={{
+              backgroundColor: category.color,
+            }}
+          />
+
+          <span>
+            {category.icon} {category.name}
+          </span>
+        </span>
+      )}
+
+      <span className="text-sm font-semibold">
+        {formatMoney(category.total)}
+      </span>
+    </div>
+
+    <div className="h-2 overflow-hidden rounded-full bg-muted">
+      <div
+        className="h-full rounded-full"
+        style={{
+          width: `${Math.min(category.percentage, 100)}%`,
+          backgroundColor: category.color,
+        }}
+      />
+    </div>
+
+    <p className="text-xs text-muted-foreground">
+      Toplam giderin %{category.percentage.toFixed(1)} kadarı
+    </p>
+  </div>
+))}
+                   </div>
+                )}
           </CardContent>
         </Card>
 
@@ -615,10 +833,13 @@ const recurringPayments = Array.from(
             ) : (
               <div className="space-y-4">
                 {topMerchants.map((merchant, index) => (
-                  <div
-                    key={merchant.name.toLocaleLowerCase("tr-TR")}
-                    className="flex items-center justify-between gap-4 border-b pb-4 last:border-b-0 last:pb-0"
-                  >
+                  <Link
+  key={merchant.name.toLocaleLowerCase("tr-TR")}
+  href={`/protected/transactions?query=${encodeURIComponent(
+    merchant.name,
+  )}&direction=expense&start=${monthStart}&end=${monthEnd}`}
+  className="flex items-center justify-between gap-4 rounded-lg border-b p-2 pb-4 transition-colors hover:bg-muted/50 last:border-b-0 last:pb-2"
+>
                     <div className="flex items-center gap-3">
                       <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-sm font-bold">
                         {index + 1}
@@ -637,7 +858,7 @@ const recurringPayments = Array.from(
                     <p className="font-bold text-red-600">
                       {formatMoney(merchant.total)}
                     </p>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
@@ -704,7 +925,9 @@ const recurringPayments = Array.from(
   );
 }
 
-export default function DashboardPage() {
+export default function DashboardPage(
+  props: DashboardPageProps,
+) {
   return (
     <Suspense
       fallback={
@@ -713,7 +936,7 @@ export default function DashboardPage() {
         </p>
       }
     >
-      <DashboardContent />
+      <DashboardContent searchParams={props.searchParams} />
     </Suspense>
   );
 }
