@@ -108,14 +108,14 @@ export function SignUpForm({
   {isLoading ? "Hesap oluşturuluyor..." : "Kayıt ol"}
 </Button>
 <p className="text-center text-xs leading-5 text-muted-foreground">
-  Kayıt olarak{" "}
+  Hesap oluşturmadan önce{" "}
   <Link
     href="/privacy"
     className="underline underline-offset-4 hover:text-foreground"
   >
     Gizlilik ve Veri Kullanımı
   </Link>{" "}
-  sayfasını okuduğunu kabul edersin.
+  sayfasını inceleyebilirsin.
 </p>
 </div>
             <div className="mt-4 text-center text-sm">
