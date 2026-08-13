@@ -75,7 +75,13 @@ export default function ProtectedLayout({
   </Suspense>
 </div>
 
-<MobileNavigation />
+<Suspense
+  fallback={
+    <div className="h-9 w-full md:hidden" />
+  }
+>
+  <MobileNavigation />
+</Suspense>
         </div>
       </nav>
 
