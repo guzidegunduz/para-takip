@@ -213,6 +213,30 @@ async function RulesContent({
         </p>
       </div>
 
+      <div className="space-y-3 rounded-xl border border-blue-500/30 bg-blue-500/10 p-5 text-sm">
+  <h2 className="font-semibold text-blue-700 dark:text-blue-300">
+    Kategori kuralları nasıl çalışır?
+  </h2>
+
+  <p className="text-muted-foreground">
+    İşlem açıklamasında belirlediğin kelime geçtiğinde uygulama işlemi
+    otomatik olarak seçtiğin kategoriye atar.
+  </p>
+
+  <div className="rounded-lg bg-background/70 p-3">
+    <p>
+      Örnek: <strong>“Spotify”</strong> kelimesi için{" "}
+      <strong>“Abonelik”</strong> kategorisini seçersen Spotify geçen
+      işlemler otomatik olarak Abonelik kategorisine eklenir.
+    </p>
+  </div>
+
+  <p className="text-xs text-muted-foreground">
+    Birden fazla kural aynı işleme uyarsa öncelik değeri daha yüksek olan
+    kural kullanılır. Büyük ve küçük harf farkı önemli değildir.
+  </p>
+</div>
+
       {messages.error && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300">
           {messages.error}
@@ -315,7 +339,7 @@ async function RulesContent({
         <div className="grid gap-4 md:grid-cols-2">
           {rules?.map((rule) => (
             <Card key={rule.id}>
-              <CardContent className="flex items-center justify-between gap-4 p-5">
+              <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="font-semibold">
                     “{rule.keyword}” içeriyorsa
@@ -339,7 +363,7 @@ async function RulesContent({
                   </p>
                 </div>
 
-                <form action={deleteRule}>
+                <form action={deleteRule} className="self-start sm:self-auto">
                   <input
                     type="hidden"
                     name="rule_id"

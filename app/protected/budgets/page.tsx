@@ -482,17 +482,17 @@ const [budgets, expenses] = await Promise.all([
                     />
                   </div>
 
-                  <div className="flex items-center justify-between text-sm">
+                  <div className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:justify-between">
                     <span>
                       Kullanım: %{percentage.toFixed(1)}
                     </span>
 
                     <span
                       className={
-                        remainingAmount >= 0
-                          ? "font-medium text-emerald-600"
-                          : "font-medium text-red-600"
-                      }
+  remainingAmount >= 0
+    ? "font-medium text-emerald-600 sm:text-right"
+    : "font-medium text-red-600 sm:text-right"
+}
                     >
                       {remainingAmount >= 0
                         ? `${formatMoney(remainingAmount)} kaldı`

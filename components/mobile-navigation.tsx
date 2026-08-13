@@ -1,5 +1,6 @@
 "use client";
 
+import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -7,38 +8,14 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
 const navigationLinks = [
-  {
-    href: "/protected",
-    label: "Genel Bakış",
-  },
-  {
-    href: "/protected/accounts",
-    label: "Hesaplar",
-  },
-  {
-    href: "/protected/categories",
-    label: "Kategoriler",
-  },
-  {
-    href: "/protected/transactions",
-    label: "İşlemler",
-  },
-  {
-    href: "/protected/import",
-    label: "Ekstre Yükle",
-  },
-  {
-    href: "/protected/rules",
-    label: "Kurallar",
-  },
-  {
-    href: "/protected/budgets",
-    label: "Bütçeler",
-  },
-  {
-    href: "/protected/settings",
-    label: "Ayarlar",
-  },
+  { href: "/protected", label: "Genel Bakış" },
+  { href: "/protected/accounts", label: "Hesaplar" },
+  { href: "/protected/categories", label: "Kategoriler" },
+  { href: "/protected/transactions", label: "İşlemler" },
+  { href: "/protected/import", label: "Ekstre Yükle" },
+  { href: "/protected/rules", label: "Kurallar" },
+  { href: "/protected/budgets", label: "Bütçeler" },
+  { href: "/protected/settings", label: "Ayarlar" },
 ];
 
 export function MobileNavigation() {
@@ -46,25 +23,27 @@ export function MobileNavigation() {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <div className="w-full md:hidden">
+    <div className="relative md:hidden">
       <Button
         type="button"
         variant="outline"
-        className="w-full justify-between"
+        size="icon"
         onClick={() => setIsOpen((current) => !current)}
         aria-expanded={isOpen}
         aria-controls="mobile-navigation-menu"
+        aria-label={isOpen ? "Menüyü kapat" : "Menüyü aç"}
       >
-        <span>Menü</span>
-        <span aria-hidden="true">
-          {isOpen ? "Kapat" : "Aç"}
-        </span>
+        {isOpen ? (
+          <X className="h-5 w-5" />
+        ) : (
+          <Menu className="h-5 w-5" />
+        )}
       </Button>
 
       {isOpen && (
         <div
           id="mobile-navigation-menu"
-          className="mt-2 grid gap-1 rounded-xl border bg-background p-2 shadow-lg"
+          className="absolute left-0 top-full z-50 mt-2 grid w-64 gap-1 rounded-xl border bg-background p-2 shadow-xl"
         >
           {navigationLinks.map((link) => {
             const isActive =

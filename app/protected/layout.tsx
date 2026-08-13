@@ -44,12 +44,18 @@ export default function ProtectedLayout({
     <main className="min-h-screen">
       <nav className="border-b bg-background">
         <div className="mx-auto flex min-h-16 w-full max-w-5xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3">
-          <Link
-            href="/protected"
-            className="shrink-0 text-lg font-bold"
-          >
-            Para Takip
-          </Link>
+          <Suspense
+  fallback={<div className="h-9 w-9 md:hidden" />}
+>
+  <MobileNavigation />
+</Suspense>
+
+<Link
+  href="/protected"
+  className="shrink-0 text-lg font-bold"
+>
+  Para Takip
+</Link>
 
          <div className="hidden items-center gap-5 md:flex md:flex-1 md:justify-center">
             {navigationLinks.map((link) => (
@@ -75,13 +81,7 @@ export default function ProtectedLayout({
   </Suspense>
 </div>
 
-<Suspense
-  fallback={
-    <div className="h-9 w-full md:hidden" />
-  }
->
-  <MobileNavigation />
-</Suspense>
+
         </div>
       </nav>
 
@@ -90,7 +90,7 @@ export default function ProtectedLayout({
       </div>
 
       <footer className="mt-12 border-t">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-8 text-sm text-muted-foreground">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-5 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>Para Takip Uygulaması</p>
           <ThemeSwitcher />
         </div>
