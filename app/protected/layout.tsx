@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-
+import { MobileNavigation } from "@/components/mobile-navigation";
 import { AuthButton } from "@/components/auth-button";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 
@@ -51,7 +51,7 @@ export default function ProtectedLayout({
             Para Takip
           </Link>
 
-          <div className="order-3 flex w-full items-center gap-5 overflow-x-auto pb-1 md:order-none md:w-auto md:flex-1 md:justify-center md:overflow-visible md:pb-0">
+         <div className="hidden items-center gap-5 md:flex md:flex-1 md:justify-center">
             {navigationLinks.map((link) => (
               <Link
                 key={link.href}
@@ -64,16 +64,18 @@ export default function ProtectedLayout({
           </div>
 
           <div className="ml-auto shrink-0 md:ml-0">
-            <Suspense
-              fallback={
-                <span className="text-sm text-muted-foreground">
-                  Yükleniyor...
-                </span>
-              }
-            >
-              <AuthButton />
-            </Suspense>
-          </div>
+  <Suspense
+    fallback={
+      <span className="text-sm text-muted-foreground">
+        Yükleniyor...
+      </span>
+    }
+  >
+    <AuthButton />
+  </Suspense>
+</div>
+
+<MobileNavigation />
         </div>
       </nav>
 
