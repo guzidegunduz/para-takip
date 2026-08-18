@@ -171,6 +171,7 @@ const yearOptions = Array.from(
       name
     )
   `)
+  .is("transfer_group_id", null)
   .gte("transaction_date", monthStart)
   .lt("transaction_date", nextMonthStart)
   .order("transaction_date", { ascending: false })
@@ -183,6 +184,7 @@ const {
   .from("transactions")
   .select("amount, target_currency, transaction_date")
   .eq("direction", "expense")
+  .is("transfer_group_id", null)
   .gte("transaction_date", previousMonthStart)
   .lt("transaction_date", monthStart);
 
@@ -199,6 +201,7 @@ const {
     transaction_date
   `)
   .eq("direction", "expense")
+  .is("transfer_group_id", null)
   .gte("transaction_date", historyStart)
   .lt("transaction_date", nextMonthStart)
   .order("transaction_date", { ascending: false });

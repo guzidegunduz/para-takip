@@ -274,6 +274,179 @@ if (category.direction !== direction) {
     )}`,
   );
 }
+async function createTransfer(formData: FormData) {
+  "use server";
+
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/auth/login");
+  }
+
+  const sourceAccountId = String(
+    formData.get("source_account_id") ?? "",
+  );
+  const targetAccountId = String(
+    formData.get("target_account_id") ?? "",
+  );
+  const transactionDate = String(
+    formData.get("transfer_date") ?? "",
+  );
+  const description =
+    String(formData.get("transfer_description") ?? "").trim() ||
+    "Hesaplar arası aktarım";
+
+  const amountText = String(
+    formData.get("transfer_amount") ?? "",
+  ).replace(",", ".");
+  const amount = Number(amountText);
+
+  if (!sourceAccountId || !targetAccountId) {
+    redirect(
+      `/protected/transactions?error=${encodeURIComponent(
+        "Gönderen ve alıcı hesabı seçmelisin.",
+      )}`,
+    );
+  }
+
+  if (sourceAccountId === targetAccountId) {
+    redirect(
+      `/protected/transactions?error=${encodeURIComponent(
+        "Aktarım yapılacak hesaplar farklı olmalıdır.",
+      )}`,
+    );
+  }
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    redirect(
+      `/protected/transactions?error=${encodeURIComponent(
+        "Aktarım tutarı sıfırdan büyük olmalıdır.",
+      )}`,
+    );
+  }
+
+  if (!transactionDate) {
+    redirect(
+      `/protected/transactions?error=${encodeURIComponent(
+        "Aktarım tarihini seçmelisin.",
+      )}`,
+    );
+  }
+
+  const { data: transferAccounts, error: accountsError } =
+    await supabase
+      .from("accounts")
+      .select("id, name, currency")
+      .eq("user_id", user.id)
+      .in("id", [sourceAccountId, targetAccountId]);
+
+  if (accountsError || transferAccounts?.length !== 2) {
+    redirect(
+      `/protected/transactions?error=${encodeURIComponent(
+        "Aktarım hesapları bulunamadı.",
+      )}`,
+    );
+  }
+
+  const sourceAccount = transferAccounts.find(
+    (account) => account.id === sourceAccountId,
+  );
+  const targetAccount = transferAccounts.find(
+    (account) => account.id === targetAccountId,
+  );
+
+  if (!sourceAccount || !targetAccount) {
+    redirect(
+      `/protected/transactions?error=${encodeURIComponent(
+        "Aktarım hesapları bulunamadı.",
+      )}`,
+    );
+  }
+
+  const sourceCurrency = String(sourceAccount.currency).toUpperCase();
+  const targetCurrency = String(targetAccount.currency).toUpperCase();
+
+  let exchangeRate = 1;
+
+  try {
+    exchangeRate = await getExchangeRate({
+      from: sourceCurrency,
+      to: targetCurrency,
+      date: transactionDate,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Aktarım için kur bilgisi alınamadı.";
+
+    redirect(
+      `/protected/transactions?error=${encodeURIComponent(message)}`,
+    );
+  }
+
+  const targetAmount = Number(
+    (amount * exchangeRate).toFixed(2),
+  );
+  const transferGroupId = crypto.randomUUID();
+
+  const { error: transferError } = await supabase
+    .from("transactions")
+    .insert([
+      {
+        user_id: user.id,
+        account_id: sourceAccount.id,
+        category_id: null,
+        transaction_date: transactionDate,
+        description: `${description} → ${targetAccount.name}`,
+        amount: Number(amount.toFixed(2)),
+        original_amount: Number(amount.toFixed(2)),
+        original_currency: sourceCurrency,
+        exchange_rate: 1,
+        target_currency: sourceCurrency,
+        direction: "expense",
+        source: "manual",
+        transfer_group_id: transferGroupId,
+      },
+      {
+        user_id: user.id,
+        account_id: targetAccount.id,
+        category_id: null,
+        transaction_date: transactionDate,
+        description: `${description} ← ${sourceAccount.name}`,
+        amount: targetAmount,
+        original_amount: Number(amount.toFixed(2)),
+        original_currency: sourceCurrency,
+        exchange_rate: exchangeRate,
+        target_currency: targetCurrency,
+        direction: "income",
+        source: "manual",
+        transfer_group_id: transferGroupId,
+      },
+    ]);
+
+  if (transferError) {
+    redirect(
+      `/protected/transactions?error=${encodeURIComponent(
+        `Aktarım kaydedilemedi: ${transferError.message}`,
+      )}`,
+    );
+  }
+
+  revalidatePath("/protected/transactions");
+  revalidatePath("/protected/accounts");
+  revalidatePath("/protected");
+
+  redirect(
+    `/protected/transactions?success=${encodeURIComponent(
+      "Hesaplar arası aktarım kaydedildi.",
+    )}`,
+  );
+}
 async function deleteTransaction(formData: FormData) {
   "use server";
 
@@ -299,11 +472,35 @@ async function deleteTransaction(formData: FormData) {
     );
   }
 
-  const { error } = await supabase
+  const {
+    data: transaction,
+    error: transactionError,
+  } = await supabase
     .from("transactions")
-    .delete()
+    .select("id, transfer_group_id")
     .eq("id", transactionId)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (transactionError || !transaction) {
+    redirect(
+      `/protected/transactions?error=${encodeURIComponent(
+        "Silinecek işlem bulunamadı.",
+      )}`,
+    );
+  }
+
+  const { error } = transaction.transfer_group_id
+    ? await supabase
+        .from("transactions")
+        .delete()
+        .eq("transfer_group_id", transaction.transfer_group_id)
+        .eq("user_id", user.id)
+    : await supabase
+        .from("transactions")
+        .delete()
+        .eq("id", transactionId)
+        .eq("user_id", user.id);
 
   if (error) {
     redirect(
@@ -314,11 +511,16 @@ async function deleteTransaction(formData: FormData) {
   }
 
   revalidatePath("/protected/transactions");
+  revalidatePath("/protected/accounts");
   revalidatePath("/protected");
+
+  const successMessage = transaction.transfer_group_id
+    ? "Hesaplar arası aktarım silindi."
+    : "İşlem başarıyla silindi.";
 
   redirect(
     `/protected/transactions?success=${encodeURIComponent(
-      "İşlem başarıyla silindi.",
+      successMessage,
     )}`,
   );
 }
@@ -363,6 +565,7 @@ async function TransactionsContent({
   .from("transactions")
   .select(`
     id,
+    transfer_group_id,
     transaction_date,
     description,
     amount,
@@ -663,6 +866,107 @@ const exportRows = visibleTransactions.map((transaction) => {
           </CardContent>
         </Card>
       )}
+      {accounts && accounts.length >= 2 && (
+  <Card>
+    <CardHeader>
+      <CardTitle>Hesaplar arası aktarım</CardTitle>
+      <CardDescription>
+        Kendi hesapların arasında yaptığın para aktarımını kaydet.
+        Bu aktarım gelir veya harcama olarak sayılmaz.
+      </CardDescription>
+    </CardHeader>
+
+    <CardContent>
+      <form action={createTransfer} className="space-y-5">
+        <div className="space-y-2">
+          <Label htmlFor="source_account_id">
+            Paranın çıktığı hesap
+          </Label>
+
+          <select
+            id="source_account_id"
+            name="source_account_id"
+            defaultValue={accounts[0]?.id}
+            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+            required
+          >
+            {accounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.name} ({account.currency})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="target_account_id">
+            Paranın girdiği hesap
+          </Label>
+
+          <select
+            id="target_account_id"
+            name="target_account_id"
+            defaultValue={accounts[1]?.id}
+            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+            required
+          >
+            {accounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.name} ({account.currency})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="transfer_amount">Gönderilen tutar</Label>
+
+          <Input
+            id="transfer_amount"
+            name="transfer_amount"
+            type="number"
+            min="0.01"
+            step="0.01"
+            placeholder="Örneğin: 1000"
+            required
+          />
+
+          <p className="text-xs text-muted-foreground">
+            Tutar, paranın çıktığı hesabın para birimiyle yazılmalıdır.
+            Hesapların para birimleri farklıysa otomatik kur dönüşümü
+            uygulanır.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="transfer_date">Aktarım tarihi</Label>
+
+          <Input
+            id="transfer_date"
+            name="transfer_date"
+            type="date"
+            defaultValue={today}
+            required
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="transfer_description">
+            Açıklama (isteğe bağlı)
+          </Label>
+
+          <Input
+            id="transfer_description"
+            name="transfer_description"
+            placeholder="Örneğin: Nakit hesabına aktarım"
+          />
+        </div>
+
+        <Button type="submit">Aktarımı kaydet</Button>
+      </form>
+    </CardContent>
+  </Card>
+)}
 <Card>
   <CardHeader>
     <CardTitle>İşlemleri filtrele</CardTitle>
@@ -808,18 +1112,22 @@ const exportRows = visibleTransactions.map((transaction) => {
               <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 space-y-1">
                   <p className="break-words font-medium">
-                    {getSingleRelation<{
-  name: string;
-  icon: string;
-}>(transaction.categories)?.icon}{" "}
+                    {transaction.transfer_group_id
+  ? "🔁"
+  : getSingleRelation<{
+      name: string;
+      icon: string;
+    }>(transaction.categories)?.icon}{" "}
 {transaction.description}
                   </p>
 
                   <p className="text-sm text-muted-foreground">
-                    {getSingleRelation<{
-  name: string;
-  icon: string;
-}>(transaction.categories)?.name || "Kategorisiz"}
+                    {transaction.transfer_group_id
+  ? "Hesaplar arası aktarım"
+  : getSingleRelation<{
+      name: string;
+      icon: string;
+    }>(transaction.categories)?.name || "Kategorisiz"}
                     {" · "}
                     {getSingleRelation<{
   name: string;
@@ -880,6 +1188,7 @@ const exportRows = visibleTransactions.map((transaction) => {
   )}
 
   <div className="flex items-center gap-2">
+  {!transaction.transfer_group_id && (
   <Button asChild type="button" variant="outline" size="sm">
     <Link
       href={`/protected/transactions/${transaction.id}/edit`}
@@ -887,6 +1196,7 @@ const exportRows = visibleTransactions.map((transaction) => {
       Düzenle
     </Link>
   </Button>
+)}
 
   <form action={deleteTransaction}>
     <input
