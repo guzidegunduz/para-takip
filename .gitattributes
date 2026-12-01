@@ -1,0 +1,2 @@
+# pdf.js çalışanı hazır bir kütüphane dosyası; dil istatistiğine dahil edilmesin
+public/pdf.worker.min.mjs linguist-vendored
