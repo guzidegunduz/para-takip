@@ -2,9 +2,7 @@
 
 Gelirlerini, giderlerini, bütçelerini ve banka ekstrelerini tek yerden takip edebileceğin kişisel finans uygulaması. Next.js, TypeScript ve Supabase ile geliştirildi; telefona uygulama gibi kurulabilir (PWA).
 
-## 📸 Ekran Görüntüleri
-
-<!-- Ekran görüntülerini docs/ klasörüne koyup buraya ekle, örn: ![Dashboard](docs/dashboard.png) -->
+**Canlı demo:** [para-takip-plum.vercel.app](https://para-takip-plum.vercel.app)
 
 ## 🎯 Özellikler
 
@@ -25,7 +23,7 @@ Gelirlerini, giderlerini, bütçelerini ve banka ekstrelerini tek yerden takip e
 - **Döviz Dönüşümü:** Kurlar [Frankfurter API](https://frankfurter.dev) üzerinden **işlemin yapıldığı tarihe göre** alınır ve günlük olarak önbelleğe alınır. Böylece geçmiş işlemler bugünkü kurla değil, kendi tarihlerindeki kurla hesaplanır.
 - **Kimlik Doğrulama:** Supabase Auth, `@supabase/ssr` ile çerez tabanlı oturum yönetimi kullanır; oturum hem sunucu hem istemci bileşenlerinde erişilebilir.
 - **Sunucu Tarafı İşlemler:** Veri ekleme, düzenleme ve silme işlemleri Next.js Server Actions ile yapılır.
-- **Veri Modeli:** `accounts`, `transactions`, `categories`, `category_rules`, `budgets` ve `user_settings` tabloları (PostgreSQL / Supabase).
+- **Veri Modeli:** `accounts`, `transactions`, `categories`, `category_rules`, `budgets` ve `user_settings` tabloları (PostgreSQL / Supabase). Her tabloda Row Level Security açık; kullanıcılar yalnızca kendi verilerine erişebilir. Şemanın tamamı: [`supabase/schema.sql`](supabase/schema.sql)
 
 ## 🧰 Teknolojiler
 
@@ -43,14 +41,16 @@ Gelirlerini, giderlerini, bütçelerini ve banka ekstrelerini tek yerden takip e
    npm install
    ```
 
-2. `.env.example` dosyasını `.env.local` olarak kopyala ve kendi Supabase proje bilgilerini gir:
+2. Yeni bir Supabase projesi aç ve SQL Editor'de [`supabase/schema.sql`](supabase/schema.sql) dosyasını çalıştır.
+
+3. `.env.example` dosyasını `.env.local` olarak kopyala ve kendi Supabase proje bilgilerini gir:
 
    ```
    NEXT_PUBLIC_SUPABASE_URL=...
    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...
    ```
 
-3. Geliştirme sunucusunu başlat:
+4. Geliştirme sunucusunu başlat:
 
    ```bash
    npm run dev
